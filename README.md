@@ -1,0 +1,120 @@
+<div align="center">
+
+# Latch
+
+**Ultrawide window zones, aspect-locked layouts, and anti-cheat-safe borderless game pinning for Windows 10 & 11.**
+
+[![CI](https://github.com/MattrAus/latch/actions/workflows/ci.yml/badge.svg)](https://github.com/MattrAus/latch/actions/workflows/ci.yml)
+[![Release](https://github.com/MattrAus/latch/actions/workflows/release.yml/badge.svg)](https://github.com/MattrAus/latch/releases)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20(x64)-0078D4)
+![Runtime](https://img.shields.io/badge/.NET-9.0%20self--contained-512BD4)
+
+</div>
+
+![Latch Workspace — 32:9 Ultrawide Monitor Studio](docs/assets/latch-workspace.png)
+
+---
+
+## Why Latch?
+
+Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for productivity, until a game forces full-width stretching or Windows snaps apps into awkward halves.
+
+**Latch** carves any monitor into pixel-exact zones (including aspect-locked `16:9` or `21:9` center stages with side wings for Discord, browsers, or OBS) and keeps apps & borderless games locked cleanly in place — **100% out-of-process**, with zero DLL injection, zero kernel drivers, and zero polling overhead during gameplay.
+
+---
+
+## Highlights
+
+- **Visual Zone Studio & Aspect Locks** — Split any display horizontally or vertically, drag seams live on screen, or lock a zone to exact `16:9`, `16:10`, `21:9`, or `4:3` proportions.
+- **Borderless Game Pinning (`Force` Mode)** — Strips `WS_CAPTION` / `WS_THICKFRAME` / `WS_EX_TOPMOST` and uses event-driven Win32 `WINEVENT_OUTOFCONTEXT` hooks scoped to the game's PID (`0` background polls/sec during gameplay) to snap games right back if resolution or graphics settings reset the window.
+- **App & Game Launch Rules** — Automatically switch monitor layouts when a specific `.exe` opens, snap or pin it into a target zone, and restore your everyday desktop layout as soon as the game exits.
+- **Effortless Everyday Snapping**
+  - **Shift + Drag** any window into a live glass zone overlay
+  - **Snap on Maximize** into the zone under your cursor (`Shift + Maximize` bypasses to full monitor)
+  - **Caption Hover Flyout** when hovering a window's maximize button
+  - **`Win + Arrow` Zone Navigation** across zones with clean modifier handling
+- **Smart Unlatch Restore** — Dragging a latched window out without `Shift` (or pressing `Alt + Win + U`) automatically restores its original pre-Latch width and height.
+- **Zero-UAC Elevated Startup** — Optional scheduled logon task (`LatchStartup`) starts Latch elevated in the system tray at Windows sign-in without UAC prompts, so elevated games and tools snap seamlessly.
+- **Seamless Delta Updates** — Packaged with [Velopack](https://velopack.io/) (`Latch-win-Setup.exe`) for 1-click installs and tiny background delta updates from GitHub Releases.
+
+### App & Game Launch Rules
+
+![Latch App & Game Rules](docs/assets/latch-rules.png)
+
+---
+
+## Installation
+
+1. Download **`Latch-win-Setup.exe`** from the [**latest GitHub Release**](https://github.com/MattrAus/latch/releases).
+2. Run `Latch-win-Setup.exe` — Latch installs per-user under `%LocalAppData%\Latch` (self-contained; no separate .NET runtime download required) and launches automatically.
+3. On first launch, choose your startup & admin preferences and click **Start using Latch**.
+
+> **Private repo updates:** If you are pulling in-app updates from a private GitHub repository, open **Help → About Latch → Updates** and add a read-only fine-grained GitHub Personal Access Token (`Contents: Read-only`). Tokens are encrypted locally via Windows DPAPI (`%AppData%\Latch\github-release-token.dat`) and never stored in `config.json`. See [`docs/INSTALL.md`](docs/INSTALL.md) for details.
+
+---
+
+## Default Keyboard Shortcuts
+
+All shortcuts can be customized or disabled in the **Shortcuts** tab using native key capture (`F1–F24`, numpad, navigation keys, and arbitrary modifier combinations supported).
+
+| Shortcut | Action |
+| --- | --- |
+| `Shift` + Drag Window | Preview zones and snap window on release |
+| `Win` + `Left` / `Right` / `Up` / `Down` | Move focused window to adjacent zone |
+| `Alt + Win + H` | Flash current monitor zones on screen |
+| `Alt + Win + E` | Open interactive on-screen **Edit Zones** overlay |
+| `Alt + Win + N` / `Alt + Win + P` | Cycle next / previous layout preset |
+| `Alt + Win + C` | Center focused window on its monitor |
+| `Alt + Win + U` | Unlatch focused window & restore pre-Latch size |
+| `Alt + Win + S` | Stop forcing / unpin active borderless game |
+| `Alt + Win + L` | Show / focus the Latch studio window |
+
+---
+
+## Anti-Cheat Safety & Privacy
+
+- **100% Out-of-Process Win32** — Latch **never** calls `SetWindowsHookEx` with a DLL module handle, never uses `CreateRemoteThread` or `WriteProcessMemory`, and never reads game memory. Window tracking uses `SetWinEventHook(..., WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)` and standard `SetWindowPos` / `GetWindowLongPtr` calls, matching how Windows Explorer and FancyZones manage top-level HWNDs.
+- **Strictly Opt-In Anonymous Telemetry** — Nothing is ever sent before you complete setup, and turning off **Share anonymous usage stats** immediately deletes the local random `InstallId` GUID. Payloads contain **zero** personal data (no IP storage, no usernames, no machine names, no window titles, no `.exe` names, and no file paths) — click **Inspect payload** inside the app to view the exact JSON.
+
+---
+
+## Repository Structure & Building from Source
+
+### Prerequisites
+- Windows 10 / 11 (`x64`)
+- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [Node.js 22+](https://nodejs.org/) & [pnpm 10+](https://pnpm.io/)
+- *(Optional, for installer packaging)* Velopack CLI: `dotnet tool install -g vpk --version 1.2.161`
+
+### Project Layout
+
+```text
+├── src/
+│   ├── Latch.Core/          # Pure .NET 9 layout tree, aspect solver, navigation & config math
+│   ├── Latch.App/           # WPF desktop host, Win32 services, overlays & WebView2 bridge
+│   └── Latch.UI/            # React 19 + TypeScript + Vite + Tailwind v4 + Base UI studio
+├── tests/
+│   └── Latch.Core.Tests/    # xUnit test suite for geometry, seams, navigation & restore math
+├── workers/
+│   └── latch-telemetry/     # Cloudflare Worker + D1 anonymous telemetry endpoint
+├── build/                   # Local Velopack packaging & release-note extraction scripts
+└── docs/                    # Installation, private update & architecture notes
+```
+
+### Build, Test & Package Locally
+
+```powershell
+# 1. Lint & build the React UI (copied into Latch.App/WebUi at build time)
+Push-Location src/Latch.UI
+pnpm install
+pnpm lint
+pnpm build
+Pop-Location
+
+# 2. Build & run unit tests
+dotnet build Latch.slnx -c Release
+dotnet test tests/Latch.Core.Tests/Latch.Core.Tests.csproj -c Release
+
+# 3. Package self-contained Latch-win-Setup.exe into Releases/
+.\build\package-release.ps1
+```

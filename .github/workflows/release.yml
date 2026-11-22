@@ -143,15 +143,22 @@ jobs:
         env:
           LATCH_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          vpk pack `
-            -u $env:VELOPACK_PACK_ID `
-            -v $env:LATCH_VERSION `
-            -p publish `
-            -r win-x64 `
-            -e Latch.exe `
-            --packTitle "Latch" `
-            --noPortable `
-            -i src/Latch.App/Assets/Latch.ico
+          .\build\get-release-notes.ps1 -Version $env:LATCH_VERSION -OutputPath ".tmp-release-notes.md" | Out-Null
+          $packArgs = @(
+            'pack',
+            '-u', $env:VELOPACK_PACK_ID,
+            '-v', $env:LATCH_VERSION,
+            '-p', 'publish',
+            '-r', 'win-x64',
+            '-e', 'Latch.exe',
+            '--packTitle', 'Latch',
+            '--noPortable',
+            '-i', 'src/Latch.App/Assets/Latch.ico'
+          )
+          if (Test-Path ".tmp-release-notes.md") {
+            $packArgs += @('--releaseNotes', '.tmp-release-notes.md')
+          }
+          & vpk @packArgs
           Remove-Item "Releases/RELEASES" -Force -ErrorAction SilentlyContinue
 
       - name: Upload to GitHub Release
@@ -179,7 +186,7 @@ jobs:
           }
           & vpk @uploadArgs
 
-      - name: Populate auto-generated GitHub Release notes
+      - name: Populate GitHub Release notes
         continue-on-error: true
         shell: pwsh
         env:
@@ -191,8 +198,15 @@ jobs:
           $notesJson = gh api -X POST "repos/$env:GH_REPO/releases/generate-notes" `
             -f tag_name="$env:RELEASE_TAG" `
             -f target_commitish="$env:TARGET_SHA" | ConvertFrom-Json
-          if ($notesJson.body) {
-            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes "$($notesJson.body)"
+          $autoBody = if ($notesJson.body) { "$($notesJson.body)".Trim() } else { "" }
+          if (Test-Path ".tmp-release-notes.md") {
+            $curated = (Get-Content ".tmp-release-notes.md" -Raw -Encoding UTF8).Trim()
+            $changelogLine = ($autoBody -split "`r?`n" | Where-Object { $_ -match '^\*\*Full Changelog\*\*:' } | Select-Object -Last 1)
+            $finalNotes = if ($changelogLine) { "$curated`n`n---`n`n$changelogLine" } else { $curated }
+            [System.IO.File]::WriteAllText(".tmp-final-notes.md", $finalNotes + "`n", (New-Object System.Text.UTF8Encoding($false)))
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes-file ".tmp-final-notes.md"
+          } elseif ($autoBody) {
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes "$autoBody"
           }
           gh release delete-asset "$env:RELEASE_TAG" RELEASES --repo "$env:GH_REPO" --yes 2>$null
           $global:LASTEXITCODE = 0

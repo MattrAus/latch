@@ -41,16 +41,25 @@ if ($TelemetryUrl) {
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
 Write-Host "Packing with Velopack..."
-vpk pack `
-    -u $PackId `
-    -v $Version `
-    -p $OutputDir `
-    -r win-x64 `
-    -e Latch.exe `
-    --packTitle "Latch" `
-    --noPortable `
-    -i src/Latch.App/Assets/Latch.ico
-if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with exit code $LASTEXITCODE" }
+.\build\get-release-notes.ps1 -Version $Version -OutputPath ".tmp-release-notes.md" | Out-Null
+$packArgs = @(
+    'pack',
+    '-u', $PackId,
+    '-v', $Version,
+    '-p', $OutputDir,
+    '-r', 'win-x64',
+    '-e', 'Latch.exe',
+    '--packTitle', 'Latch',
+    '--noPortable',
+    '-i', 'src/Latch.App/Assets/Latch.ico'
+)
+if (Test-Path ".tmp-release-notes.md") {
+    $packArgs += @('--releaseNotes', '.tmp-release-notes.md')
+}
+& vpk @packArgs
+$packExit = $LASTEXITCODE
+Remove-Item ".tmp-release-notes.md" -Force -ErrorAction SilentlyContinue
+if ($packExit -ne 0) { throw "vpk pack failed with exit code $packExit" }
 Remove-Item "Releases/RELEASES" -Force -ErrorAction SilentlyContinue
 
 Write-Host "Done. Setup EXE is under Releases/"
