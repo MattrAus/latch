@@ -1,0 +1,20 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: Features & Window Snapping
+      labels:
+        - enhancement
+        - feature
+    - title: Bug Fixes
+      labels:
+        - bug
+        - fix
+    - title: Installer & Updates
+      labels:
+        - release
+        - installer
+    - title: Other Changes
+      labels:
+        - "*"

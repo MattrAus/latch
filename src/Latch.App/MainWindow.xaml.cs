@@ -1,0 +1,721 @@
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Latch.App.Native;
+using Latch.App.Services;
+using Microsoft.Web.WebView2.Core;
+using DrawingColor = System.Drawing.Color;
+using DrawingIcon = System.Drawing.Icon;
+using MediaColor = System.Windows.Media.Color;
+using WpfDpiChangedEventArgs = System.Windows.DpiChangedEventArgs;
+
+namespace Latch.App;
+
+public partial class MainWindow : Window
+{
+    internal static readonly uint ShowMainWindowMessage =
+        NativeMethods.RegisterWindowMessage("Latch.ShowMainWindow.v1");
+
+    private const string VirtualHost = "appassets.latch.local";
+    private const double TitlebarHeightDip = 44.0;
+    private const double ResizeBorderDip = 6.0;
+    private const int WM_SETICON = 0x0080;
+    private const int ICON_SMALL = 0;
+    private const int ICON_BIG = 1;
+
+    private static readonly MediaColor DarkBackdropMedia = MediaColor.FromRgb(25, 25, 25);
+    private static readonly MediaColor LightBackdropMedia = MediaColor.FromRgb(249, 249, 251);
+    private static readonly DrawingColor DarkBackdropDrawing = DrawingColor.FromArgb(255, 25, 25, 25);
+    private static readonly DrawingColor LightBackdropDrawing = DrawingColor.FromArgb(255, 249, 249, 251);
+
+    private readonly AppServices _services;
+    private readonly WebUiBridge _bridge;
+    private HwndSource? _hwndSource;
+    private bool _webReady;
+    private bool _allowClose;
+    private volatile bool _isMaximized;
+    private string _webThemeMode = "system";
+    private bool _effectiveIsDark;
+    private DrawingIcon? _nativeBigIcon;
+    private DrawingIcon? _nativeSmallIcon;
+
+    public MainWindow(AppServices services)
+    {
+        _services = services;
+        _bridge = new WebUiBridge(
+            services,
+            PostJsonToWeb,
+            OnWebThemeSynced,
+            () => _isMaximized,
+            OnWindowControlRequested);
+        InitializeComponent();
+        ApplyLatchIcon();
+
+        _effectiveIsDark = _services.Theme.IsDarkTheme;
+        ApplyWindowChrome(_effectiveIsDark);
+
+        _services.Theme.AttachWindow(this);
+
+        _services.Theme.Changed += OnSystemThemeChanged;
+        _services.Layouts.Changed += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
+        _services.Monitors.Changed += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
+        _services.AppIcons.CatalogUpdated += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
+
+        Loaded += OnLoadedAsync;
+        Deactivated += (_, _) => _services.Hotkeys?.CancelCapture();
+        Closed += (_, _) =>
+        {
+            WindowSnapper.SetLatchMainWindowHwnd(IntPtr.Zero);
+            _services.Theme.Changed -= OnSystemThemeChanged;
+            ReleaseNativeIcons();
+            if (_hwndSource is not null)
+            {
+                _hwndSource.RemoveHook(WindowChromeHitTestHook);
+                _hwndSource = null;
+            }
+        };
+    }
+
+    public void PrepareForExit() => _allowClose = true;
+
+    public void AttachHotkeyEvents(HotkeyService hotkeys) => _bridge.AttachHotkeyEvents(hotkeys);
+
+    public void SetStatus(string text) => _bridge.SetStatus(text);
+
+    public void NotifyWindowsChanged()
+    {
+        if (IsVisible && _webReady)
+        {
+            _bridge.PushState();
+        }
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        WindowSnapper.SetLatchMainWindowHwnd(hwnd);
+
+        ClampInitialBoundsToWorkArea();
+        _isMaximized = WindowState == WindowState.Maximized;
+        ApplyWindowChrome(_effectiveIsDark);
+        UpdateMaximizedMargin();
+
+        if (hwnd != IntPtr.Zero)
+        {
+            if (ShowMainWindowMessage != 0)
+            {
+                // Allow a non-elevated second launch (e.g. Start Menu shortcut) to wake this window
+                // even when Latch is running elevated in the system tray.
+                NativeMethods.ChangeWindowMessageFilterEx(
+                    hwnd,
+                    ShowMainWindowMessage,
+                    NativeMethods.MSGFLT_ALLOW,
+                    IntPtr.Zero);
+            }
+
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            _hwndSource?.AddHook(WindowChromeHitTestHook);
+        }
+
+        ApplyLatchIcon();
+    }
+
+    private void ClampInitialBoundsToWorkArea()
+    {
+        if (WindowState != WindowState.Normal)
+        {
+            return;
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var hMon = NativeMethods.MonitorFromWindow(hwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        var mi = new NativeMethods.MonitorInfoEx
+        {
+            cbSize = Marshal.SizeOf<NativeMethods.MonitorInfoEx>(),
+        };
+
+        if (hMon == IntPtr.Zero || !NativeMethods.GetMonitorInfo(hMon, ref mi))
+        {
+            return;
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+
+        var workLeftDip = mi.rcWork.Left / scaleX;
+        var workTopDip = mi.rcWork.Top / scaleY;
+        var workWidthDip = mi.rcWork.Width / scaleX;
+        var workHeightDip = mi.rcWork.Height / scaleY;
+
+        var maxW = Math.Max(MinWidth, workWidthDip - 24.0);
+        var maxH = Math.Max(MinHeight, workHeightDip - 24.0);
+
+        if (Width > maxW || Height > maxH)
+        {
+            Width = Math.Min(Width, maxW);
+            Height = Math.Min(Height, maxH);
+            Left = workLeftDip + Math.Max(0, (workWidthDip - Width) / 2.0);
+            Top = workTopDip + Math.Max(0, (workHeightDip - Height) / 2.0);
+        }
+    }
+
+    private void RestoreAndActivateFromTray()
+    {
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.SetForegroundWindow(hwnd);
+        }
+    }
+
+    private IntPtr WindowChromeHitTestHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (ShowMainWindowMessage != 0 && (uint)msg == ShowMainWindowMessage)
+        {
+            handled = true;
+            Dispatcher.BeginInvoke(RestoreAndActivateFromTray);
+            return IntPtr.Zero;
+        }
+
+        if (msg != NativeMethods.WM_NCHITTEST || !NativeMethods.GetWindowRect(hwnd, out var winRect))
+        {
+            return IntPtr.Zero;
+        }
+
+        var raw = lParam.ToInt64();
+        var screenX = (short)(raw & 0xFFFF);
+        var screenY = (short)((raw >> 16) & 0xFFFF);
+
+        if (screenX < winRect.Left || screenX >= winRect.Right
+            || screenY < winRect.Top || screenY >= winRect.Bottom)
+        {
+            return IntPtr.Zero;
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+
+        if (WindowState == WindowState.Normal)
+        {
+            var resizeX = (int)Math.Ceiling(ResizeBorderDip * scaleX);
+            var resizeY = (int)Math.Ceiling(ResizeBorderDip * scaleY);
+
+            var onLeft = screenX < winRect.Left + resizeX;
+            var onRight = screenX >= winRect.Right - resizeX;
+            var onTop = screenY < winRect.Top + resizeY;
+            var onBottom = screenY >= winRect.Bottom - resizeY;
+
+            if (onTop && onLeft)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTTOPLEFT;
+            }
+
+            if (onTop && onRight)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTTOPRIGHT;
+            }
+
+            if (onBottom && onLeft)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTBOTTOMLEFT;
+            }
+
+            if (onBottom && onRight)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTBOTTOMRIGHT;
+            }
+
+            if (onLeft)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTLEFT;
+            }
+
+            if (onRight)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTRIGHT;
+            }
+
+            if (onTop)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTTOP;
+            }
+
+            if (onBottom)
+            {
+                handled = true;
+                return (IntPtr)NativeMethods.HTBOTTOM;
+            }
+        }
+
+        var headerTopPx = winRect.Top + (int)Math.Round(RootGrid.Margin.Top * scaleY);
+        var headerBottomPx = headerTopPx + (int)Math.Round(TitlebarHeightDip * scaleY);
+        if (screenY >= headerTopPx && screenY < headerBottomPx)
+        {
+            handled = true;
+            return (IntPtr)NativeMethods.HTCAPTION;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private void OnSystemThemeChanged()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_webThemeMode == "system")
+            {
+                ApplyWindowChrome(_services.Theme.IsDarkTheme);
+            }
+
+            ApplyLatchIcon();
+
+            if (_webReady)
+            {
+                _bridge.PushState();
+            }
+        });
+    }
+
+    private void ApplyLatchIcon()
+    {
+        var palette = LatchBrandIcon.PaletteFor(_services.Theme);
+        try
+        {
+            Icon = LatchBrandIcon.CreateBitmapSource(palette, 256);
+        }
+        catch
+        {
+            var fallback = AppIcon.TryLoadWindowIcon();
+            if (fallback is not null)
+            {
+                Icon = fallback;
+            }
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        DrawingIcon? multi = null;
+        DrawingIcon? big = null;
+        DrawingIcon? small = null;
+        try
+        {
+            multi = LatchBrandIcon.CreateIcon(palette);
+            big = new DrawingIcon(multi, 256, 256);
+            small = new DrawingIcon(multi, 16, 16);
+            NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_BIG, big.Handle);
+            NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, small.Handle);
+
+            var previousBig = _nativeBigIcon;
+            var previousSmall = _nativeSmallIcon;
+            _nativeBigIcon = big;
+            _nativeSmallIcon = small;
+            big = null;
+            small = null;
+            previousBig?.Dispose();
+            previousSmall?.Dispose();
+        }
+        catch
+        {
+            big?.Dispose();
+            small?.Dispose();
+        }
+        finally
+        {
+            multi?.Dispose();
+        }
+    }
+
+    private void ReleaseNativeIcons()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_BIG, IntPtr.Zero);
+            NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, IntPtr.Zero);
+        }
+
+        _nativeBigIcon?.Dispose();
+        _nativeSmallIcon?.Dispose();
+        _nativeBigIcon = null;
+        _nativeSmallIcon = null;
+    }
+
+    private void OnWebThemeSynced(string mode, bool isDark)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _webThemeMode = mode;
+            ApplyWindowChrome(isDark);
+        });
+    }
+
+    private void ApplyWindowChrome(bool isDark)
+    {
+        _effectiveIsDark = isDark;
+
+        var bgBrush = new SolidColorBrush(isDark ? DarkBackdropMedia : LightBackdropMedia);
+        bgBrush.Freeze();
+        Background = bgBrush;
+        RootGrid.Background = bgBrush;
+        DashboardWebView.DefaultBackgroundColor = isDark ? DarkBackdropDrawing : LightBackdropDrawing;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            WindowsThemeService.ApplyImmersiveDarkMode(hwnd, isDark);
+
+            var cornerPreference = NativeMethods.DWMWCP_ROUND;
+            NativeMethods.DwmSetWindowAttribute(
+                hwnd,
+                NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE,
+                ref cornerPreference,
+                sizeof(int));
+        }
+    }
+
+    private void OnWindowControlRequested(WindowControlAction action)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            switch (action)
+            {
+                case WindowControlAction.Minimize:
+                    WindowState = WindowState.Minimized;
+                    break;
+                case WindowControlAction.ToggleMaximize:
+                    WindowState = WindowState == WindowState.Maximized
+                        ? WindowState.Normal
+                        : WindowState.Maximized;
+                    break;
+                case WindowControlAction.Close:
+                    Close();
+                    break;
+                case WindowControlAction.StartDrag:
+                    SendNonClientMouseDown(NativeMethods.HTCAPTION);
+                    break;
+                case WindowControlAction.ResizeLeft:
+                    SendNonClientMouseDown(NativeMethods.HTLEFT);
+                    break;
+                case WindowControlAction.ResizeRight:
+                    SendNonClientMouseDown(NativeMethods.HTRIGHT);
+                    break;
+                case WindowControlAction.ResizeTop:
+                    SendNonClientMouseDown(NativeMethods.HTTOP);
+                    break;
+                case WindowControlAction.ResizeBottom:
+                    SendNonClientMouseDown(NativeMethods.HTBOTTOM);
+                    break;
+                case WindowControlAction.ResizeTopLeft:
+                    SendNonClientMouseDown(NativeMethods.HTTOPLEFT);
+                    break;
+                case WindowControlAction.ResizeTopRight:
+                    SendNonClientMouseDown(NativeMethods.HTTOPRIGHT);
+                    break;
+                case WindowControlAction.ResizeBottomLeft:
+                    SendNonClientMouseDown(NativeMethods.HTBOTTOMLEFT);
+                    break;
+                case WindowControlAction.ResizeBottomRight:
+                    SendNonClientMouseDown(NativeMethods.HTBOTTOMRIGHT);
+                    break;
+            }
+        });
+    }
+
+    private void SendNonClientMouseDown(int hitTest)
+    {
+        if (WindowState == WindowState.Maximized && hitTest != NativeMethods.HTCAPTION)
+        {
+            return;
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.ReleaseCapture();
+            NativeMethods.SendMessage(
+                hwnd,
+                NativeMethods.WM_NCLBUTTONDOWN,
+                (IntPtr)hitTest,
+                IntPtr.Zero);
+        }
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        _isMaximized = WindowState == WindowState.Maximized;
+        UpdateMaximizedMargin();
+
+        if (_webReady)
+        {
+            _bridge.PushState();
+        }
+    }
+
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            UpdateMaximizedMargin();
+        }
+    }
+
+    private void OnWindowDpiChanged(object sender, WpfDpiChangedEventArgs e)
+    {
+        UpdateMaximizedMargin();
+    }
+
+    private void UpdateMaximizedMargin()
+    {
+        if (WindowState != WindowState.Maximized)
+        {
+            RootGrid.Margin = new Thickness(0);
+            return;
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero && NativeMethods.GetWindowRect(hwnd, out var winRect))
+        {
+            var hMon = NativeMethods.MonitorFromWindow(hwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+            var mi = new NativeMethods.MonitorInfoEx
+            {
+                cbSize = Marshal.SizeOf<NativeMethods.MonitorInfoEx>(),
+            };
+
+            if (hMon != IntPtr.Zero && NativeMethods.GetMonitorInfo(hMon, ref mi))
+            {
+                var left = Math.Max(0, mi.rcWork.Left - winRect.Left) / scaleX;
+                var top = Math.Max(0, mi.rcWork.Top - winRect.Top) / scaleY;
+                var right = Math.Max(0, winRect.Right - mi.rcWork.Right) / scaleX;
+                var bottom = Math.Max(0, winRect.Bottom - mi.rcWork.Bottom) / scaleY;
+
+                if (left > 0 || top > 0 || right > 0 || bottom > 0)
+                {
+                    RootGrid.Margin = new Thickness(left, top, right, bottom);
+                    return;
+                }
+            }
+        }
+
+        var padPx = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXPADDEDBORDER);
+        var fallbackX = SystemParameters.WindowResizeBorderThickness.Left + (padPx / scaleX);
+        var fallbackY = SystemParameters.WindowResizeBorderThickness.Top + (padPx / scaleY);
+        RootGrid.Margin = new Thickness(fallbackX, fallbackY, fallbackX, fallbackY);
+    }
+
+    private static bool IsAllowedWebUiUri(string? rawUri) =>
+        Uri.TryCreate(rawUri, UriKind.Absolute, out var uri)
+        && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(uri.Host, VirtualHost, StringComparison.OrdinalIgnoreCase);
+
+    private async void OnLoadedAsync(object sender, RoutedEventArgs e)
+    {
+        if (_webReady)
+        {
+            return;
+        }
+
+        try
+        {
+            DashboardWebView.AllowExternalDrop = false;
+
+            var userDataFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Latch",
+                "WebView2");
+            Directory.CreateDirectory(userDataFolder);
+
+            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+            await DashboardWebView.EnsureCoreWebView2Async(env);
+
+            var core = DashboardWebView.CoreWebView2;
+            core.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Auto;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.Settings.IsGeneralAutofillEnabled = false;
+            core.Settings.IsPasswordAutosaveEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsNonClientRegionSupportEnabled = true;
+#if !DEBUG
+            core.Settings.AreDevToolsEnabled = false;
+#endif
+
+            var webUiDir = Path.Combine(AppContext.BaseDirectory, "WebUi");
+            core.SetVirtualHostNameToFolderMapping(
+                VirtualHost,
+                webUiDir,
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            // Strictly confine the elevated WebView2 host to https://appassets.latch.local
+            core.NavigationStarting += (_, args) =>
+            {
+                if (!IsAllowedWebUiUri(args.Uri))
+                {
+                    args.Cancel = true;
+                }
+            };
+            core.FrameNavigationStarting += (_, args) =>
+            {
+                if (!IsAllowedWebUiUri(args.Uri))
+                {
+                    args.Cancel = true;
+                }
+            };
+            core.NewWindowRequested += (_, args) =>
+            {
+                args.Handled = true;
+            };
+
+            core.WebMessageReceived += (_, args) =>
+            {
+                if (!IsAllowedWebUiUri(args.Source))
+                {
+                    return;
+                }
+
+                var msg = args.TryGetWebMessageAsString();
+                if (!string.IsNullOrWhiteSpace(msg))
+                {
+                    _bridge.HandleMessage(msg);
+                }
+            };
+
+            core.NavigationCompleted += (_, _) =>
+            {
+                _webReady = true;
+                _bridge.PushState();
+            };
+
+            var sysDarkParam = _services.Theme.IsDarkTheme ? "1" : "0";
+            var accentParam = _services.Theme.AccentHex.TrimStart('#');
+            core.Navigate($"https://{VirtualHost}/index.html?sysDark={sysDarkParam}&accent={accentParam}");
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                $"Latch could not initialize Microsoft Edge WebView2 Runtime:\n{ex.Message}",
+                "Latch",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void PostJsonToWeb(string json)
+    {
+        if (!_webReady || DashboardWebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => PostJsonToWeb(json));
+            return;
+        }
+
+        try
+        {
+            DashboardWebView.CoreWebView2.PostWebMessageAsJson(json);
+        }
+        catch
+        {
+            // Ignore transient disposal / navigation races.
+        }
+    }
+
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        ApplyWindowChrome(_effectiveIsDark);
+        if (_webReady)
+        {
+            _bridge.PushState();
+        }
+    }
+
+    public async Task RunStartupUpdateCheckAsync()
+    {
+        if (!_services.Updates.CheckOnStartup)
+        {
+            return;
+        }
+
+        for (var i = 0; i < 120 && !_webReady; i++)
+        {
+            await Task.Delay(250).ConfigureAwait(true);
+        }
+
+        if (!_webReady)
+        {
+            return;
+        }
+
+        var message = await Task.Run(() => _services.Updates.CheckForUpdatesAsync()).ConfigureAwait(true);
+        _bridge.PushState();
+        if (message.StartsWith("Update available", StringComparison.OrdinalIgnoreCase))
+        {
+            _bridge.PushToast("info", message);
+        }
+    }
+
+    private async void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (_allowClose)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        Hide();
+
+        // Suspend WebView2 while hidden in the system tray to minimize background RAM.
+        if (_webReady && DashboardWebView.CoreWebView2 is { } core)
+        {
+            try
+            {
+                await core.TrySuspendAsync();
+            }
+            catch
+            {
+                // Ignore if media/navigation prevents suspend.
+            }
+        }
+    }
+}

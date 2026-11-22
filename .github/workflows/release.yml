@@ -1,0 +1,202 @@
+# Builds Latch (WPF + Vite UI), packages with Velopack, and publishes to GitHub Releases.
+# Trigger: push a version tag (e.g. v0.1.0, v1.0.1). Version comes from the tag (single source of truth at release time).
+# GitHub Release is marked pre-release when major is 0 or the tag contains alpha/beta/rc (vpk --pre).
+#
+# Optional repository variables (Settings → Secrets and variables → Actions → Variables):
+#   LATCH_GITHUB_REPO_URL  — baked into the client if you set LatchGitHubRepoUrl at publish time
+#
+# For private repos, GITHUB_TOKEN can upload/download release assets in this workflow.
+# End users still need their own read-only PAT in Latch About → Updates.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.1.0 or 0.2.0-beta.1)"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+env:
+  VPK_VERSION: "1.2.161"
+  VELOPACK_PACK_ID: "Latch"
+  DOTNET_VERSION: "9.0.x"
+  NODE_VERSION: "22"
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and tag
+        id: version
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $raw = "$env:INPUT_VERSION".Trim()
+            $version = $raw -replace '^v', ''
+            $tag = "v$version"
+          } else {
+            $tag = "$env:REF_NAME"
+            if ($tag -notmatch '^v(.+)$') { throw "Tag must look like v0.1.0 or v1.2.3 (got $tag)" }
+            $version = $Matches[1]
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid semantic version '$version'. Expected X.Y.Z or X.Y.Z-prerelease."
+          }
+          $majorText = ($version -split '\.', 2)[0]
+          $major = 0
+          [void][int]::TryParse($majorText, [ref]$major)
+          $isPrerelease = ($major -eq 0) -or ($tag -match '(?i)(alpha|beta|rc)')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Pack version: $version (tag: $tag, pre-release: $isPrerelease)"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: src/Latch.UI/pnpm-lock.yaml
+
+      - name: Lint & build Latch.UI
+        working-directory: src/Latch.UI
+        run: pnpm install --frozen-lockfile && pnpm lint && pnpm build
+
+      - name: Run unit tests
+        run: dotnet test tests/Latch.Core.Tests/Latch.Core.Tests.csproj -c Release --nologo
+
+      - name: Publish Latch (win-x64, self-contained)
+        shell: pwsh
+        env:
+          LATCH_VERSION: ${{ steps.version.outputs.version }}
+          DEFAULT_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          LATCH_REPO: ${{ vars.LATCH_GITHUB_REPO_URL }}
+          LATCH_TELEMETRY: ${{ vars.LATCH_TELEMETRY_URL }}
+        run: |
+          $version = $env:LATCH_VERSION
+          $repoMeta = $env:DEFAULT_REPO_URL
+          if ($env:LATCH_REPO) { $repoMeta = $env:LATCH_REPO }
+          $publishArgs = @(
+            'publish', 'src/Latch.App/Latch.App.csproj',
+            '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+            '-o', 'publish',
+            "-p:Version=$version",
+            "-p:InformationalVersion=$version",
+            "-p:LatchGitHubRepoUrl=$repoMeta"
+          )
+          if ($env:LATCH_TELEMETRY) {
+            $publishArgs += "-p:LatchTelemetryUrl=$env:LATCH_TELEMETRY"
+          }
+          & dotnet @publishArgs
+
+      - name: Install Velopack CLI
+        shell: pwsh
+        run: dotnet tool install -g vpk --version $env:VPK_VERSION
+
+      - name: Download previous Velopack release (for deltas)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          $downloadArgs = @(
+            'download', 'github',
+            '--repoUrl', $env:REPO_URL,
+            '--token', $env:GH_TOKEN
+          )
+          if ($env:IS_PRERELEASE -match '^(?i)true$') {
+            $downloadArgs += '--pre'
+          }
+          & vpk @downloadArgs
+
+      - name: Pack Velopack installer
+        shell: pwsh
+        env:
+          LATCH_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          vpk pack `
+            -u $env:VELOPACK_PACK_ID `
+            -v $env:LATCH_VERSION `
+            -p publish `
+            -r win-x64 `
+            -e Latch.exe `
+            --packTitle "Latch" `
+            -i src/Latch.App/Assets/Latch.ico
+
+      - name: Upload to GitHub Release
+        shell: pwsh
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          TARGET_SHA: ${{ github.sha }}
+          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          $uploadArgs = @(
+            'upload', 'github',
+            '--repoUrl', $env:REPO_URL,
+            '--token', $env:GH_TOKEN,
+            '--publish',
+            '--merge',
+            '--tag', $env:RELEASE_TAG,
+            '--targetCommitish', $env:TARGET_SHA,
+            '--releaseName', "Latch $env:RELEASE_VERSION"
+          )
+          if ($env:IS_PRERELEASE -match '^(?i)true$') {
+            $uploadArgs += '--pre'
+          }
+          & vpk @uploadArgs
+
+      - name: Populate auto-generated GitHub Release notes
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          $notesJson = gh api -X POST "repos/$env:GH_REPO/releases/generate-notes" `
+            -f tag_name="$env:RELEASE_TAG" `
+            -f target_commitish="$env:TARGET_SHA" | ConvertFrom-Json
+          if ($notesJson.body) {
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes "$($notesJson.body)"
+          }
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: latch-windows-${{ steps.version.outputs.version }}
+          path: |
+            Releases/*.exe
+            Releases/**/*

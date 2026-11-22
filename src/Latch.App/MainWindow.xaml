@@ -1,0 +1,27 @@
+<Window x:Class="Latch.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Latch"
+        Height="740"
+        Width="1080"
+        MinHeight="360"
+        MinWidth="420"
+        Background="#191919"
+        WindowStartupLocation="CenterScreen"
+        StateChanged="OnWindowStateChanged"
+        SizeChanged="OnWindowSizeChanged"
+        DpiChanged="OnWindowDpiChanged"
+        Activated="OnWindowActivated"
+        Closing="OnClosing">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="1"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Grid x:Name="RootGrid" Background="#191919">
+        <wv2:WebView2 x:Name="DashboardWebView" />
+    </Grid>
+</Window>

@@ -1,0 +1,17 @@
+{
+  "name": "latch-telemetry",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "stats": "node --env-file=.dev.vars -e \"fetch('https://latch-telemetry.mtr.gg/v1/stats',{headers:{authorization:'Bearer '+process.env.STATS_BEARER_TOKEN}}).then(async r=>{const t=await r.json();if(!r.ok){console.error(t);process.exit(1)}console.log(JSON.stringify(t,null,2))})\""
+  },
+  "devDependencies": {
+    "typescript": "~5.8.2",
+    "wrangler": "^4.14.0"
+  }
+}

@@ -1,0 +1,23 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.DotSettings.user
+_maxto_core_typenames.txt
+agent-tools/
+
+# Packaging & build outputs
+publish/
+Releases/
+TestResults/
+*.nupkg
+.tmp*
+
+# Frontend & Worker outputs
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+
+

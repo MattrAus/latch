@@ -1,0 +1,25 @@
+<Window x:Class="Latch.App.Overlay.HighlightOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        WindowStartupLocation="Manual"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        Focusable="False"
+        IsHitTestVisible="False"
+        ShowActivated="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal">
+    <Grid x:Name="RootHost" IsHitTestVisible="False">
+        <Border x:Name="BackdropScrim"
+                Panel.ZIndex="0"
+                IsHitTestVisible="False" />
+        <Canvas x:Name="RootCanvas"
+                Panel.ZIndex="1"
+                IsHitTestVisible="False" />
+    </Grid>
+</Window>

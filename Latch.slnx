@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Latch.App/Latch.App.csproj" />
+    <Project Path="src/Latch.Core/Latch.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Latch.Core.Tests/Latch.Core.Tests.csproj" />
+  </Folder>
+</Solution>
