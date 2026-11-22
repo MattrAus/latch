@@ -90,7 +90,13 @@ function isTitlebarInteractiveTarget(target: EventTarget | null): boolean {
 export function App() {
   const { theme, setTheme } = useTheme()
   const [state, setState] = useState<AppState>(FALLBACK_STATE)
-  const [activeTab, setActiveTab] = useState<AppTab>("workspace")
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab")
+    if (tab === "workspace" || tab === "rules" || tab === "shortcuts") {
+      return tab
+    }
+    return "workspace"
+  })
   const [selectedMonitorKey, setSelectedMonitorKey] = useState<string | null>(
     null
   )

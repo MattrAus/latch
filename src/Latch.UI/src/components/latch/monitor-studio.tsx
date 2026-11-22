@@ -103,13 +103,13 @@ export function MonitorStudio({
   // Fluidly scale stage height with window height AND fit within available container width without distorting aspect ratio
   const bezelSize = useMemo(() => {
     const desiredHeight = Math.min(
-      276,
-      Math.max(120, Math.round(viewportHeight * 0.245))
+      320,
+      Math.max(148, Math.round(viewportHeight * 0.28))
     )
     const maxAllowedWidth = Math.max(220, wellWidth - 32)
     const idealWidth = desiredHeight * aspect
     const fittedWidth = Math.min(maxAllowedWidth, idealWidth)
-    const fittedHeight = Math.max(96, Math.round(fittedWidth / aspect))
+    const fittedHeight = Math.max(132, Math.round(fittedWidth / aspect))
     return {
       width: Math.round(fittedWidth),
       height: fittedHeight,
@@ -430,43 +430,36 @@ export function MonitorStudio({
                         </span>
                       </div>
 
-                      {occupants.length > 0 && bezelSize.height >= 132 ? (
-                        <div className="my-auto flex flex-col gap-1 py-1">
+                      {occupants.length > 0 && bezelSize.height >= 120 ? (
+                        <div className="my-auto flex flex-col gap-2 py-1">
                           {occupants
-                            .slice(0, bezelSize.height >= 170 ? 2 : 1)
+                            .slice(0, bezelSize.height >= 210 ? 2 : 1)
                             .map((win) => (
                               <div
                                 key={win.hwnd}
-                                className="flex max-w-full items-center gap-1.5 rounded-[4px] border border-border/80 bg-background/85 px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground shadow-2xs"
+                                className="flex max-w-full items-center gap-2.5 rounded-lg border border-border/80 bg-background/95 px-2.5 py-2 text-[12.5px] leading-tight text-foreground shadow-xs"
                               >
-                                {win.iconDataUrl ? (
-                                  <AppIconBadge
-                                    iconDataUrl={win.iconDataUrl}
-                                    appName={win.appName || win.title}
-                                    exeName={win.exeName}
-                                    size="xs"
-                                    className="size-3.5 border-0 bg-transparent"
-                                  />
-                                ) : (
-                                  <span
-                                    aria-hidden="true"
-                                    className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
-                                  />
-                                )}
-                                <span className="truncate font-medium">
-                                  {win.title}
+                                <AppIconBadge
+                                  iconDataUrl={win.iconDataUrl}
+                                  appName={win.appName || win.title}
+                                  exeName={win.exeName}
+                                  size="md"
+                                  monogramFallback
+                                />
+                                <span className="min-w-0 flex-1 truncate font-semibold">
+                                  {win.appName?.trim() || win.title}
                                 </span>
                                 {win.isPinned ? (
-                                  <PinIcon className="ml-auto size-2.5 shrink-0 text-primary" />
+                                  <PinIcon className="size-3.5 shrink-0 text-primary" />
                                 ) : null}
                               </div>
                             ))}
                           {occupants.length >
-                          (bezelSize.height >= 170 ? 2 : 1) ? (
+                          (bezelSize.height >= 210 ? 2 : 1) ? (
                             <span className="px-1 text-[10px] text-muted-foreground">
                               +
                               {occupants.length -
-                                (bezelSize.height >= 170 ? 2 : 1)}{" "}
+                                (bezelSize.height >= 210 ? 2 : 1)}{" "}
                               more
                             </span>
                           ) : null}

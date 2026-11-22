@@ -295,6 +295,23 @@ declare global {
   }
 }
 
+/** Showcase-only SVG icons for browser-preview / README screenshots (never shipped to real WindowHost events). */
+const SHOWCASE_ICON_DISCORD =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#5865F2"/><path fill="#fff" d="M22.4 9.7a15.6 15.6 0 0 0-3.7-1.1c-.2.3-.3.7-.5 1a14.5 14.5 0 0 0-4.4 0c-.1-.3-.3-.7-.5-1a15.4 15.4 0 0 0-3.7 1.1c-2.3 3.5-3 6.9-2.6 10.2a15.7 15.7 0 0 0 4.7 2.4c.4-.5.7-1.1 1-1.7-.6-.2-1.1-.5-1.6-.8.1-.1.3-.2.4-.3a11.1 11.1 0 0 0 9.5 0c.1.1.3.2.4.3-.5.3-1 .6-1.6.8.3.6.6 1.2 1 1.7a15.5 15.5 0 0 0 4.7-2.4c.4-3.9-.7-7.2-2.5-10.2ZM13.3 17.6c-.7 0-1.3-.7-1.3-1.5s.6-1.5 1.3-1.5 1.3.7 1.3 1.5-.6 1.5-1.3 1.5Zm5.4 0c-.7 0-1.3-.7-1.3-1.5s.6-1.5 1.3-1.5 1.3.7 1.3 1.5-.6 1.5-1.3 1.5Z"/></svg>`
+  )
+const SHOWCASE_ICON_CYBERPUNK =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1A1A1A"/><path fill="#FCEE0A" d="M6 22.5 10.2 8h3.4l2.1 7.4L17.9 8h3.4l4.2 14.5h-3.5l-2.4-8.5-2.4 8.5h-3.2l-2.4-8.5-2.4 8.5H6Z"/><path fill="#00F0FF" d="M8.2 24.2h15.6v1.6H8.2z"/></svg>`
+  )
+const SHOWCASE_ICON_FIREFOX =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#20123A"/><circle cx="16" cy="16" r="9.5" fill="#FF7139"/><path fill="#FFA537" d="M16 7.2c4.9 0 8.8 3.7 8.8 8.3 0 1.4-.4 2.8-1.1 3.9 1.3-1.6 1.8-3.7 1.3-5.8-.8-3.4-3.8-5.9-7.3-6.3-.5-.1-1.1-.1-1.7-.1Z"/><circle cx="16.2" cy="16.4" r="5.2" fill="#226DAA"/></svg>`
+  )
+
 export const FALLBACK_STATE: AppState = {
   monitors: [
     {
@@ -369,6 +386,7 @@ export const FALLBACK_STATE: AppState = {
       title: "Cyberpunk 2077",
       exeName: "Cyberpunk2077.exe",
       appName: "Cyberpunk 2077",
+      iconDataUrl: SHOWCASE_ICON_CYBERPUNK,
       monitorKey: "\\\\.\\DISPLAY1",
       isPinned: true,
       isRecentTarget: true,
@@ -381,6 +399,7 @@ export const FALLBACK_STATE: AppState = {
       title: "Discord — #squad-comms",
       exeName: "Discord.exe",
       appName: "Discord",
+      iconDataUrl: SHOWCASE_ICON_DISCORD,
       monitorKey: "\\\\.\\DISPLAY1",
       isPinned: false,
       isRecentTarget: false,
@@ -393,6 +412,7 @@ export const FALLBACK_STATE: AppState = {
       title: "Mozilla Firefox",
       exeName: "firefox.exe",
       appName: "Firefox",
+      iconDataUrl: SHOWCASE_ICON_FIREFOX,
       monitorKey: "\\\\.\\DISPLAY1",
       isPinned: false,
       isRecentTarget: false,
@@ -405,18 +425,21 @@ export const FALLBACK_STATE: AppState = {
     {
       exeName: "Cyberpunk2077.exe",
       appName: "Cyberpunk 2077",
+      iconDataUrl: SHOWCASE_ICON_CYBERPUNK,
       isRunning: true,
       source: "running",
     },
     {
       exeName: "Discord.exe",
       appName: "Discord",
+      iconDataUrl: SHOWCASE_ICON_DISCORD,
       isRunning: true,
       source: "running",
     },
     {
       exeName: "firefox.exe",
       appName: "Firefox",
+      iconDataUrl: SHOWCASE_ICON_FIREFOX,
       isRunning: true,
       source: "running",
     },
@@ -431,6 +454,7 @@ export const FALLBACK_STATE: AppState = {
     {
       exeName: "Cyberpunk2077.exe",
       appName: "Cyberpunk 2077",
+      iconDataUrl: SHOWCASE_ICON_CYBERPUNK,
       presetName: "16:9 Center + Wings",
       monitorKey: "\\\\.\\DISPLAY1",
       targetZoneIndex: 1,
@@ -442,6 +466,7 @@ export const FALLBACK_STATE: AppState = {
     {
       exeName: "Discord.exe",
       appName: "Discord",
+      iconDataUrl: SHOWCASE_ICON_DISCORD,
       presetName: "16:9 Center + Wings",
       monitorKey: "\\\\.\\DISPLAY1",
       targetZoneIndex: 0,
