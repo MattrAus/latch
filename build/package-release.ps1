@@ -1,7 +1,7 @@
 # Local Velopack packaging (no GitHub upload). Requires: .NET 9 SDK, pnpm, vpk 1.2.161
 # Default version matches Latch.App.csproj (0.x pre-release until 1.0).
 param(
-    [string] $Version = "0.1.0",
+    [string] $Version = "0.1.1",
     [string] $GitHubRepoUrl = "https://github.com/MattrAus/latch",
     [string] $TelemetryUrl = "https://latch-telemetry.mtr.gg/v1/event",
     [string] $OutputDir = "publish",

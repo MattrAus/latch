@@ -4,6 +4,12 @@ All notable changes to **Latch** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-11-22
+
+### Changed
+- **Accent-matched shell icon** — Taskbar, window, and tray icons redraw from the Windows accent color (same mark as the in-app title tile) and refresh when Personalization changes.
+- **Larger zone app rows** — Workspace / Rules occupants show bigger rows with extracted app icons.
+
 ## [0.1.0] - 2026-11-22
 
 Initial pre-release of **Latch** for Windows 10 & 11 (`win-x64`).

@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/latch-mark.png" width="96" height="96" alt="Latch" />
+
 # Latch
 
 **Ultrawide window zones, aspect-locked layouts, and anti-cheat-safe borderless game pinning for Windows 10 & 11.**

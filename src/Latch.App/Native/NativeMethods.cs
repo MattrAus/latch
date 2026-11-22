@@ -297,6 +297,21 @@ internal static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
 
+    // Window-class icon indices (SetClassLongPtr). Keep in sync with WinUser.h.
+    public const int GCLP_HICON = -14;
+    public const int GCLP_HICONSM = -34;
+
+    [DllImport("user32.dll", EntryPoint = "SetClassLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetClassLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetClassLongW", SetLastError = true)]
+    private static extern uint SetClassLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    public static IntPtr SetClassLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong) =>
+        IntPtr.Size == 8
+            ? SetClassLongPtr64(hWnd, nIndex, dwNewLong)
+            : (IntPtr)unchecked((int)SetClassLong32(hWnd, nIndex, dwNewLong));
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
@@ -520,4 +535,14 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr GetModuleHandle(string? lpModuleName);
+
+    // Shell change notifications — keep Explorer shortcuts/icons in sync after brand.ico updates.
+    public const uint SHCNE_UPDATEITEM = 0x00002000;
+    public const uint SHCNE_ASSOCCHANGED = 0x08000000;
+    public const uint SHCNF_IDLIST = 0x0000;
+    public const uint SHCNF_PATHW = 0x0005;
+    public const uint SHCNF_FLUSH = 0x1000;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 }

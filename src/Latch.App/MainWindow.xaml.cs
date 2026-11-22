@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private const int WM_SETICON = 0x0080;
     private const int ICON_SMALL = 0;
     private const int ICON_BIG = 1;
+    private const int ICON_SMALL2 = 2;
 
     private static readonly MediaColor DarkBackdropMedia = MediaColor.FromRgb(25, 25, 25);
     private static readonly MediaColor LightBackdropMedia = MediaColor.FromRgb(249, 249, 251);
@@ -322,22 +323,31 @@ public partial class MainWindow : Window
             }
         }
 
+        // Start Menu / Desktop shortcuts still resolve Latch.exe's embedded stock
+        // ApplicationIcon — retarget them at an accent-colored AppData brand.ico.
+        LatchShellBrandIcon.Apply(_services.Theme);
+
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero)
         {
             return;
         }
 
-        DrawingIcon? multi = null;
         DrawingIcon? big = null;
         DrawingIcon? small = null;
         try
         {
-            multi = LatchBrandIcon.CreateIcon(palette);
-            big = new DrawingIcon(multi, 256, 256);
-            small = new DrawingIcon(multi, 16, 16);
+            (big, small) = LatchBrandIcon.CreateShellIcons(palette);
+
+            // WM_SETICON owns a reference while our Icon instances stay alive.
             NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_BIG, big.Handle);
             NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, small.Handle);
+            NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_SMALL2, small.Handle);
+
+            // Also replace the window-class icons so the taskbar does not keep the
+            // stock blue ApplicationIcon from Latch.exe when Explorer refreshes.
+            NativeMethods.SetClassLongPtr(hwnd, NativeMethods.GCLP_HICON, big.Handle);
+            NativeMethods.SetClassLongPtr(hwnd, NativeMethods.GCLP_HICONSM, small.Handle);
 
             var previousBig = _nativeBigIcon;
             var previousSmall = _nativeSmallIcon;
@@ -353,10 +363,6 @@ public partial class MainWindow : Window
             big?.Dispose();
             small?.Dispose();
         }
-        finally
-        {
-            multi?.Dispose();
-        }
     }
 
     private void ReleaseNativeIcons()
@@ -366,6 +372,7 @@ public partial class MainWindow : Window
         {
             NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_BIG, IntPtr.Zero);
             NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, IntPtr.Zero);
+            NativeMethods.SendMessage(hwnd, WM_SETICON, (IntPtr)ICON_SMALL2, IntPtr.Zero);
         }
 
         _nativeBigIcon?.Dispose();

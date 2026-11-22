@@ -164,15 +164,15 @@ export function MonitorStudio({
       aria-label="Display stage"
       className="flex shrink-0 flex-col bg-card/35"
     >
-      {/* Unified Stage Header: Display Identity / Spatial Switcher + Shared-Border Action Bar */}
+      {/* Unified Stage Header: Monitor switcher | Primary Display + layout | Actions */}
       <div className="border-b bg-card/65">
-        <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             {orderedMonitors.length > 1 ? (
               <div
                 role="tablist"
                 aria-label="Displays"
-                className="inline-flex items-center gap-1 rounded-md border bg-muted/50 p-0.5"
+                className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-md border bg-muted/50 p-0.5"
               >
                 {orderedMonitors.map((m, idx) => {
                   const isCurrent = m.key === selectedMonitor.key
@@ -214,34 +214,42 @@ export function MonitorStudio({
                   )
                 })}
               </div>
-            ) : (
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 rounded-full bg-primary"
-                  />
-                  {selectedMonitor.isPrimary
-                    ? "Primary Display"
-                    : selectedMonitor.label}
-                </span>
-                <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {selectedMonitor.width} × {selectedMonitor.height}
-                </span>
-              </div>
-            )}
-
-            {isPreviewing && previewPresetName ? (
-              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-primary/45 bg-primary/12 px-2.5 py-0.5 text-[11px] font-medium text-primary shadow-2xs">
-                <EyeIcon className="size-3 shrink-0" />
-                <span className="truncate">
-                  Previewing: {previewPresetName}
-                </span>
-              </span>
             ) : null}
+
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-foreground">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-primary"
+                />
+                {selectedMonitor.isPrimary
+                  ? "Primary Display"
+                  : selectedMonitor.label}
+              </span>
+              <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                {selectedMonitor.width} × {selectedMonitor.height}
+              </span>
+              {isPreviewing && previewPresetName ? (
+                <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-primary/45 bg-primary/12 px-2.5 py-0.5 text-[11px] font-medium text-primary shadow-2xs">
+                  <EyeIcon className="size-3 shrink-0" />
+                  <span className="truncate">
+                    Previewing: {previewPresetName}
+                  </span>
+                </span>
+              ) : selectedMonitor.activeLayoutName ? (
+                <span
+                  aria-label={`Active layout ${selectedMonitor.activeLayoutName}`}
+                  className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                >
+                  <span className="truncate">
+                    {selectedMonitor.activeLayoutName}
+                  </span>
+                </span>
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center justify-end gap-1.5">
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -627,28 +635,6 @@ export function MonitorStudio({
             })}
           </div>
         </div>
-
-        {selectedMonitor.activeLayoutName ? (
-          <div className="mt-2 flex items-center justify-center gap-2">
-            <div
-              aria-hidden="true"
-              className="h-[3px] w-14 rounded-full bg-foreground/12"
-            />
-            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-              <span
-                aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-primary"
-              />
-              <span className="max-w-[min(100vw-8rem,320px)] truncate">
-                {selectedMonitor.activeLayoutName}
-              </span>
-            </span>
-            <div
-              aria-hidden="true"
-              className="h-[3px] w-14 rounded-full bg-foreground/12"
-            />
-          </div>
-        ) : null}
       </div>
 
       {/* Optional attached Layout Gallery */}

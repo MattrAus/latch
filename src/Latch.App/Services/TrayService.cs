@@ -64,6 +64,7 @@ public sealed class TrayService : IDisposable
         Icon? next = null;
         try
         {
+            // NotifyIcon looks best with a multi-size icon; palette matches the in-app mark.
             next = LatchBrandIcon.CreateIcon(LatchBrandIcon.PaletteFor(_theme));
         }
         catch

@@ -43,8 +43,25 @@ public static class LatchBrandIcon
 
     public static MarkPalette PaletteFor(WindowsThemeService theme)
     {
+        // Match the Web UI title-mark (`bg-primary`): dark mode uses the luminous
+        // accent shade, light mode uses the contrast-adjusted button fill.
         var accent = theme.IsDarkTheme ? theme.AccentLightColor : theme.AccentButtonColor;
         return ForTheme(theme.IsDarkTheme, Color.FromArgb(255, accent.R, accent.G, accent.B));
+    }
+
+    /// <summary>
+    /// Builds independent big/small icons sized for WM_SETICON / GCLP_HICON.
+    /// Caller owns both instances and must dispose them.
+    /// </summary>
+    public static (Icon Big, Icon Small) CreateShellIcons(MarkPalette palette) =>
+        (CreateSizedIcon(palette, 256), CreateSizedIcon(palette, 16));
+
+    public static Icon CreateSizedIcon(MarkPalette palette, int size)
+    {
+        var bytes = BuildIco(palette);
+        // Icon(Stream, w, h) copies the ICO payload; the MemoryStream can be short-lived.
+        using var stream = new MemoryStream(bytes, writable: false);
+        return new Icon(stream, size, size);
     }
 
     public static MarkPalette StockPalette => ForTheme(isDark: true, StockAccent);
@@ -73,6 +90,22 @@ public static class LatchBrandIcon
     public static void SaveStockIcon(string path)
     {
         File.WriteAllBytes(path, BuildIco(StockPalette));
+    }
+
+    public static void SaveIcon(string path, MarkPalette palette)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        // Atomic replace so Explorer never reads a half-written .ico.
+        var bytes = BuildIco(palette);
+        var tempPath = path + ".tmp";
+        File.WriteAllBytes(tempPath, bytes);
+        File.Copy(tempPath, path, overwrite: true);
+        File.Delete(tempPath);
     }
 
     public static byte[] BuildIco(MarkPalette palette)

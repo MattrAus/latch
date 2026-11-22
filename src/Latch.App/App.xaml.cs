@@ -1,3 +1,4 @@
+using System.IO;
 using Latch.App.Native;
 using Latch.App.Services;
 using Velopack;
@@ -28,6 +29,22 @@ public partial class App : System.Windows.Application
                 catch
                 {
                     // Best-effort cleanup on uninstall.
+                }
+
+                try
+                {
+                    var brandDir = LatchShellBrandIcon.BrandDirectory;
+                    if (Directory.Exists(brandDir))
+                    {
+                        foreach (var ico in Directory.EnumerateFiles(brandDir, "brand*.ico"))
+                        {
+                            try { File.Delete(ico); } catch { /* ignore */ }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Best-effort brand.ico cleanup.
                 }
             })
             .Run();

@@ -10,8 +10,8 @@
     <ApplicationIcon>Assets\Latch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>0.1.0</Version>
-    <InformationalVersion>0.1.0</InformationalVersion>
+    <Version>0.1.1</Version>
+    <InformationalVersion>0.1.1</InformationalVersion>
     <Product>Latch</Product>
     <AssemblyName>Latch</AssemblyName>
     <StartupObject>Latch.App.App</StartupObject>
