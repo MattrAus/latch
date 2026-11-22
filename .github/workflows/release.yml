@@ -150,7 +150,9 @@ jobs:
             -r win-x64 `
             -e Latch.exe `
             --packTitle "Latch" `
+            --noPortable `
             -i src/Latch.App/Assets/Latch.ico
+          Remove-Item "Releases/RELEASES" -Force -ErrorAction SilentlyContinue
 
       - name: Upload to GitHub Release
         shell: pwsh
@@ -192,6 +194,8 @@ jobs:
           if ($notesJson.body) {
             gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes "$($notesJson.body)"
           }
+          gh release delete-asset "$env:RELEASE_TAG" RELEASES --repo "$env:GH_REPO" --yes 2>$null
+          $global:LASTEXITCODE = 0
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4

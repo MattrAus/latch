@@ -48,7 +48,9 @@ vpk pack `
     -r win-x64 `
     -e Latch.exe `
     --packTitle "Latch" `
+    --noPortable `
     -i src/Latch.App/Assets/Latch.ico
 if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with exit code $LASTEXITCODE" }
+Remove-Item "Releases/RELEASES" -Force -ErrorAction SilentlyContinue
 
 Write-Host "Done. Setup EXE is under Releases/"
