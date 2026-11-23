@@ -69,7 +69,7 @@ export function UpdateBanner({
     <div
       role="region"
       aria-label="Application update"
-      className="relative flex shrink-0 items-center justify-between gap-3 overflow-hidden border-b border-primary/25 bg-linear-to-r from-primary/[0.14] via-primary/[0.07] to-primary/[0.03] px-3.5 py-2 text-xs sm:px-4"
+      className="relative flex shrink-0 items-center justify-between gap-3 overflow-hidden border-t border-primary/25 bg-linear-to-r from-primary/[0.14] via-primary/[0.07] to-primary/[0.03] px-3.5 py-2 text-xs sm:px-4"
     >
       <div className="flex min-w-0 items-center gap-2.5">
         <div
@@ -135,9 +135,19 @@ export function UpdateBanner({
 
       <div className="flex shrink-0 items-center gap-1.5">
         {mode === "downloading" ? (
-          <span className="rounded-[4px] border border-primary/30 bg-primary/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary tabular-nums">
-            {progress}%
-          </span>
+          <>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={onOpenDetails}
+              className="hidden text-muted-foreground hover:bg-primary/12 hover:text-foreground sm:inline-flex"
+            >
+              Details
+            </Button>
+            <span className="rounded-[4px] border border-primary/30 bg-primary/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary tabular-nums">
+              {progress}%
+            </span>
+          </>
         ) : mode === "ready" ? (
           <>
             <Button
@@ -147,6 +157,14 @@ export function UpdateBanner({
             >
               <RefreshCwIcon data-icon="inline-start" />
               Restart to apply
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={onOpenDetails}
+              className="hidden text-muted-foreground hover:bg-primary/12 hover:text-foreground sm:inline-flex"
+            >
+              Details
             </Button>
             <Tooltip>
               <TooltipTrigger
@@ -162,7 +180,7 @@ export function UpdateBanner({
               >
                 <XIcon />
               </TooltipTrigger>
-              <TooltipContent side="bottom">
+              <TooltipContent side="top">
                 Hide banner (stays in titlebar)
               </TooltipContent>
             </Tooltip>
@@ -200,7 +218,7 @@ export function UpdateBanner({
               >
                 <XIcon />
               </TooltipTrigger>
-              <TooltipContent side="bottom">
+              <TooltipContent side="top">
                 Hide banner (stays in titlebar)
               </TooltipContent>
             </Tooltip>
@@ -211,7 +229,7 @@ export function UpdateBanner({
       {mode === "downloading" ? (
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-[2px] bg-primary/20"
+          className="absolute inset-x-0 top-0 h-[2px] bg-primary/20"
         >
           <div
             className="h-full bg-primary transition-[width] duration-200 ease-out"

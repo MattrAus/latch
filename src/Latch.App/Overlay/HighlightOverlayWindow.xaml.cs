@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Latch.App.Native;
 using Latch.App.Services;
@@ -12,7 +11,6 @@ using Latch.Core.Aspect;
 using Latch.Core.Regions;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using MediaColor = System.Windows.Media.Color;
-using WpfApplication = System.Windows.Application;
 using WpfFontFamily = System.Windows.Media.FontFamily;
 using WpfOrientation = System.Windows.Controls.Orientation;
 using WpfPoint = System.Windows.Point;
@@ -38,6 +36,7 @@ public partial class HighlightOverlayWindow : Window
     private static readonly Duration StateFadeDuration = new(TimeSpan.FromMilliseconds(125));
     private static readonly Duration DismissDuration = new(TimeSpan.FromMilliseconds(100));
     private static readonly Duration LandingDuration = new(TimeSpan.FromMilliseconds(150));
+    private static readonly WpfFontFamily MonoFont = new("Cascadia Mono, Consolas, Segoe UI");
 
     private readonly WindowsThemeService _theme;
     private readonly DispatcherTimer _hideTimer;
@@ -70,6 +69,8 @@ public partial class HighlightOverlayWindow : Window
     private int _renderedGapPx = -1;
     private OverlayVisualMode _renderedMode = OverlayVisualMode.Flash;
     private string _renderedTitle = string.Empty;
+    private RegionRect _renderedMonitorBounds;
+    private bool _hasRenderedMonitorBounds;
     private int _generation;
 
     public HighlightOverlayWindow(WindowsThemeService theme)
@@ -106,6 +107,59 @@ public partial class HighlightOverlayWindow : Window
 
     public string? ActiveMonitorKey { get; private set; }
 
+    /// <summary>
+    /// Pre-creates the Win32 HWND on <paramref name="monitorPhysical"/> and builds the zone card visual tree
+    /// while keeping the overlay hidden so the first Shift+Drag press renders in a single frame.
+    /// </summary>
+    public void PrepareScene(
+        string monitorKey,
+        RegionRect monitorPhysical,
+        RegionLayout layout,
+        string? caption,
+        int gapPx,
+        OverlayVisualMode mode)
+    {
+        if (IsVisible || _closingAnimationActive)
+        {
+            return;
+        }
+
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: false);
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        var dipW = monitorPhysical.Width / scaleX;
+        var dipH = monitorPhysical.Height / scaleY;
+
+        var (appliedLeaves, dipRects) = ComputeLeafRects(layout, monitorPhysical, gapPx, scaleX, scaleY);
+        var resolvedTitle = ResolveBannerTitle(layout, caption);
+
+        if (CanReuseScene(monitorKey, dipW, dipH, gapPx, mode, resolvedTitle, dipRects))
+        {
+            return;
+        }
+
+        ActiveMonitorKey = monitorKey;
+        _lastWasTimedFlash = false;
+        _renderedGapPx = gapPx;
+        _renderedMode = mode;
+        _renderedTitle = resolvedTitle;
+        _renderedAccent = _theme.AccentColor;
+        _renderedIsDark = _theme.IsDarkTheme;
+        _palette = BuildPalette(_theme);
+
+        BuildScene(
+            dipW,
+            dipH,
+            appliedLeaves,
+            dipRects,
+            resolvedTitle,
+            mode,
+            targetIndices: []);
+    }
+
     public void ShowLayout(
         string monitorKey,
         RegionRect monitorPhysical,
@@ -122,9 +176,11 @@ public partial class HighlightOverlayWindow : Window
         _closeCompleteTimer.Stop();
 
         var wasVisible = IsVisible && !_closingAnimationActive;
-        if (!IsVisible)
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+
+        if (!wasVisible)
         {
-            Show();
+            EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: false);
         }
 
         var dpi = VisualTreeHelper.GetDpi(this);
@@ -133,6 +189,141 @@ public partial class HighlightOverlayWindow : Window
         var dipW = monitorPhysical.Width / scaleX;
         var dipH = monitorPhysical.Height / scaleY;
 
+        var (appliedLeaves, dipRects) = ComputeLeafRects(layout, monitorPhysical, gapPx, scaleX, scaleY);
+        var nextTargets = NormalizeTargetIndices(highlightedZoneIndex, highlightedZoneIndices, dipRects.Count);
+        var resolvedTitle = ResolveBannerTitle(layout, caption);
+
+        if (!_closingAnimationActive
+            && duration is null
+            && !_lastWasTimedFlash
+            && CanReuseScene(monitorKey, dipW, dipH, gapPx, mode, resolvedTitle, dipRects))
+        {
+            TransitionHighlightedZones(nextTargets, animate: wasVisible && animate, forceRefresh: !wasVisible);
+            if (!wasVisible)
+            {
+                SetOpacityImmediate(BackdropScrim, 1.0);
+                if (animate)
+                {
+                    SetOpacityImmediate(RootHost, 0.0);
+                    Show();
+                    EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: true, forceZOrder: true);
+                    AnimateOpacity(RootHost, 1.0, EntranceDuration, EasingMode.EaseOut);
+                }
+                else
+                {
+                    SetOpacityImmediate(RootHost, 1.0);
+                    Show();
+                    EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: true, forceZOrder: true);
+                }
+            }
+
+            return;
+        }
+
+        _generation++;
+        _closingAnimationActive = false;
+        ActiveMonitorKey = monitorKey;
+        _lastWasTimedFlash = duration is not null;
+        _renderedGapPx = gapPx;
+        _renderedMode = mode;
+        _renderedTitle = resolvedTitle;
+        _renderedAccent = _theme.AccentColor;
+        _renderedIsDark = _theme.IsDarkTheme;
+        _palette = BuildPalette(_theme);
+
+        BuildScene(
+            dipW,
+            dipH,
+            appliedLeaves,
+            dipRects,
+            resolvedTitle,
+            mode,
+            nextTargets);
+
+        SetOpacityImmediate(BackdropScrim, 1.0);
+        if (animate)
+        {
+            SetOpacityImmediate(RootHost, 0.0);
+            if (!IsVisible)
+            {
+                Show();
+            }
+
+            EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: true, forceZOrder: true);
+            AnimateOpacity(RootHost, 1.0, EntranceDuration, EasingMode.EaseOut);
+
+            if (_activeHighlightScale is not null && _highlightVisible)
+            {
+                SetScaleImmediate(_activeHighlightScale, 0.976);
+                AnimateScale(_activeHighlightScale, 1.0, GlideDuration, EasingMode.EaseOut);
+            }
+        }
+        else
+        {
+            SetOpacityImmediate(RootHost, 1.0);
+            if (!IsVisible)
+            {
+                Show();
+            }
+
+            EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: true, forceZOrder: true);
+        }
+
+        if (duration is { } d)
+        {
+            _hideTimer.Interval = d;
+            _hideTimer.Start();
+        }
+    }
+
+    private void EnsureMonitorPlacement(
+        IntPtr hwnd,
+        RegionRect monitorPhysical,
+        bool showWindow,
+        bool forceZOrder = false)
+    {
+        var boundsMatch = _hasRenderedMonitorBounds
+                          && Math.Abs(_renderedMonitorBounds.X - monitorPhysical.X) < 0.5
+                          && Math.Abs(_renderedMonitorBounds.Y - monitorPhysical.Y) < 0.5
+                          && Math.Abs(_renderedMonitorBounds.Width - monitorPhysical.Width) < 0.5
+                          && Math.Abs(_renderedMonitorBounds.Height - monitorPhysical.Height) < 0.5;
+
+        if (boundsMatch && !showWindow && !forceZOrder)
+        {
+            return;
+        }
+
+        _renderedMonitorBounds = monitorPhysical;
+        _hasRenderedMonitorBounds = true;
+
+        var flags = NativeMethods.SWP_NOACTIVATE;
+        if (boundsMatch)
+        {
+            flags |= NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE;
+        }
+
+        if (showWindow)
+        {
+            flags |= NativeMethods.SWP_SHOWWINDOW;
+        }
+
+        NativeMethods.SetWindowPos(
+            hwnd,
+            (IntPtr)NativeMethods.HWND_TOPMOST,
+            (int)monitorPhysical.X,
+            (int)monitorPhysical.Y,
+            (int)monitorPhysical.Width,
+            (int)monitorPhysical.Height,
+            flags);
+    }
+
+    private static (List<RegionRect> AppliedLeaves, List<Rect> DipRects) ComputeLeafRects(
+        RegionLayout layout,
+        RegionRect monitorPhysical,
+        int gapPx,
+        double scaleX,
+        double scaleY)
+    {
         var rawLeaves = RegionGeometry.Flatten(
             layout,
             new RegionRect(0, 0, monitorPhysical.Width, monitorPhysical.Height));
@@ -150,70 +341,7 @@ public partial class HighlightOverlayWindow : Window
             dipRects.Add(new Rect(boxX, boxY, boxW, boxH));
         }
 
-        var nextTargets = NormalizeTargetIndices(highlightedZoneIndex, highlightedZoneIndices, dipRects.Count);
-        var resolvedTitle = ResolveBannerTitle(layout, caption);
-
-        if (wasVisible
-            && duration is null
-            && !_lastWasTimedFlash
-            && CanReuseScene(monitorKey, dipW, dipH, gapPx, mode, resolvedTitle, dipRects))
-        {
-            TransitionHighlightedZones(nextTargets, animate);
-            return;
-        }
-
-        _generation++;
-        _closingAnimationActive = false;
-        ActiveMonitorKey = monitorKey;
-        _lastWasTimedFlash = duration is not null;
-        _renderedGapPx = gapPx;
-        _renderedMode = mode;
-        _renderedTitle = resolvedTitle;
-        _renderedAccent = _theme.AccentColor;
-        _renderedIsDark = _theme.IsDarkTheme;
-        _palette = BuildPalette(_theme);
-
-        var hwnd = new WindowInteropHelper(this).EnsureHandle();
-        NativeMethods.SetWindowPos(
-            hwnd,
-            (IntPtr)NativeMethods.HWND_TOP,
-            (int)monitorPhysical.X,
-            (int)monitorPhysical.Y,
-            (int)monitorPhysical.Width,
-            (int)monitorPhysical.Height,
-            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
-
-        BuildScene(
-            dipW,
-            dipH,
-            appliedLeaves,
-            dipRects,
-            resolvedTitle,
-            mode,
-            nextTargets);
-
-        SetOpacityImmediate(BackdropScrim, 1.0);
-        if (animate)
-        {
-            SetOpacityImmediate(RootHost, 0.0);
-            AnimateOpacity(RootHost, 1.0, EntranceDuration, EasingMode.EaseOut);
-
-            if (_activeHighlightScale is not null && _highlightVisible)
-            {
-                SetScaleImmediate(_activeHighlightScale, 0.976);
-                AnimateScale(_activeHighlightScale, 1.0, GlideDuration, EasingMode.EaseOut);
-            }
-        }
-        else
-        {
-            SetOpacityImmediate(RootHost, 1.0);
-        }
-
-        if (duration is { } d)
-        {
-            _hideTimer.Interval = d;
-            _hideTimer.Start();
-        }
+        return (appliedLeaves, dipRects);
     }
 
     /// <summary>
@@ -335,35 +463,40 @@ public partial class HighlightOverlayWindow : Window
         _hideTimer.Stop();
         _closeCompleteTimer.Stop();
         _closingAnimationActive = false;
-        _sceneBuilt = false;
-        _highlightVisible = false;
-        _activeTargetIndices.Clear();
-        ActiveMonitorKey = null;
+        _lastWasTimedFlash = false;
 
-        RootHost.BeginAnimation(OpacityProperty, null);
-        RootHost.Opacity = 1.0;
-        BackdropScrim.BeginAnimation(OpacityProperty, null);
-        BackdropScrim.Opacity = 1.0;
+        SetOpacityImmediate(RootHost, 1.0);
+        SetOpacityImmediate(BackdropScrim, 1.0);
+
+        for (var i = 0; i < _zoneVisuals.Count; i++)
+        {
+            SetOpacityImmediate(_zoneVisuals[i].Root, 1.0);
+        }
+
+        if (_captionCard is not null)
+        {
+            SetOpacityImmediate(_captionCard, 1.0);
+        }
+
+        if (_activeHighlightFill is not null)
+        {
+            SetColorImmediate(_activeHighlightFill, _palette.GlideFrameFill);
+        }
+
+        if (_activeHighlightStroke is not null)
+        {
+            SetColorImmediate(_activeHighlightStroke, _palette.GlideFrameStroke);
+        }
+
+        if (_activeHighlightScale is not null)
+        {
+            SetScaleImmediate(_activeHighlightScale, 1.0);
+        }
 
         if (IsVisible)
         {
             Hide();
         }
-
-        RootCanvas.Children.Clear();
-        _zoneVisuals.Clear();
-        _activeHighlightFrame = null;
-        _activeHighlightFill = null;
-        _activeHighlightStroke = null;
-        _activeHighlightScale = null;
-        _captionCard = null;
-        _captionFillBrush = null;
-        _captionStrokeBrush = null;
-        _captionTagFillBrush = null;
-        _captionTagStrokeBrush = null;
-        _captionTagTextBrush = null;
-        _captionTitleBrush = null;
-        _captionHintBrush = null;
     }
 
     private bool CanReuseScene(
@@ -441,7 +574,8 @@ public partial class HighlightOverlayWindow : Window
             var aspectFill = new SolidColorBrush(ResolveAspectFill(isTarget, mode));
             var aspectStroke = new SolidColorBrush(ResolveAspectStroke(isTarget, mode));
             var aspectTextBrush = new SolidColorBrush(ResolveAspectTextColor(isTarget, mode));
-            var contentScale = new ScaleTransform(isTarget ? 1.05 : 1.0, isTarget ? 1.05 : 1.0);
+            var initialScale = isTarget && mode != OverlayVisualMode.DragHover ? 1.05 : 1.0;
+            var contentScale = new ScaleTransform(initialScale, initialScale);
 
             var cardBorder = new Border
             {
@@ -714,7 +848,6 @@ public partial class HighlightOverlayWindow : Window
                 BorderThickness = new Thickness(1.0),
                 Padding = new Thickness(14, 9, 16, 9),
                 IsHitTestVisible = false,
-                Effect = CreateHeaderShadow(),
                 Child = bannerRow,
             };
 
@@ -730,9 +863,9 @@ public partial class HighlightOverlayWindow : Window
         _sceneBuilt = true;
     }
 
-    private void TransitionHighlightedZones(HashSet<int> nextTargets, bool animate)
+    private void TransitionHighlightedZones(HashSet<int> nextTargets, bool animate, bool forceRefresh = false)
     {
-        if (_activeTargetIndices.SetEquals(nextTargets))
+        if (!forceRefresh && _activeTargetIndices.SetEquals(nextTargets))
         {
             return;
         }
@@ -741,7 +874,7 @@ public partial class HighlightOverlayWindow : Window
         {
             var wasTarget = _activeTargetIndices.Contains(i);
             var isNowTarget = nextTargets.Contains(i);
-            if (wasTarget != isNowTarget)
+            if (forceRefresh || wasTarget != isNowTarget)
             {
                 ApplyZoneCardState(_zoneVisuals[i], isTarget: isNowTarget, animate);
             }
@@ -812,6 +945,12 @@ public partial class HighlightOverlayWindow : Window
 
     private void OnThemeChanged()
     {
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.BeginInvoke(OnThemeChanged);
+            return;
+        }
+
         _renderedAccent = _theme.AccentColor;
         _renderedIsDark = _theme.IsDarkTheme;
         _palette = BuildPalette(_theme);
@@ -876,7 +1015,10 @@ public partial class HighlightOverlayWindow : Window
 
     private void ApplyZoneCardState(ZoneCardVisual visual, bool isTarget, bool animate)
     {
-        visual.Root.BorderThickness = ResolveCardBorderThickness(isTarget, _renderedMode);
+        if (_renderedMode != OverlayVisualMode.DragHover)
+        {
+            visual.Root.BorderThickness = ResolveCardBorderThickness(isTarget, _renderedMode);
+        }
 
         var targetCardFill = ResolveCardFill(isTarget, _renderedMode);
         var targetCardStroke = ResolveCardStroke(isTarget, _renderedMode);
@@ -885,7 +1027,7 @@ public partial class HighlightOverlayWindow : Window
         var targetAspectFill = ResolveAspectFill(isTarget, _renderedMode);
         var targetAspectStroke = ResolveAspectStroke(isTarget, _renderedMode);
         var targetAspectText = ResolveAspectTextColor(isTarget, _renderedMode);
-        var targetScale = isTarget ? 1.05 : 1.0;
+        var targetScale = isTarget && _renderedMode != OverlayVisualMode.DragHover ? 1.05 : 1.0;
 
         if (!animate)
         {
@@ -921,6 +1063,11 @@ public partial class HighlightOverlayWindow : Window
 
     private static Thickness ResolveCardBorderThickness(bool isTarget, OverlayVisualMode mode)
     {
+        if (mode == OverlayVisualMode.DragHover)
+        {
+            return new Thickness(1.5);
+        }
+
         if (isTarget)
         {
             return new Thickness(2.5);
@@ -930,7 +1077,6 @@ public partial class HighlightOverlayWindow : Window
         {
             OverlayVisualMode.Flash => new Thickness(1.75),
             OverlayVisualMode.Preview => new Thickness(1.75),
-            OverlayVisualMode.DragHover => new Thickness(1.5),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
         };
     }
@@ -1137,19 +1283,6 @@ public partial class HighlightOverlayWindow : Window
     }
 
     /// <summary>
-    /// Matches RegionEditorWindow.TopToolbar drop shadow (#000000, BlurRadius=18, ShadowDepth=4, Opacity=0.45).
-    /// </summary>
-    private static DropShadowEffect CreateHeaderShadow() =>
-        new()
-        {
-            BlurRadius = 18,
-            ShadowDepth = 4,
-            Direction = 270,
-            Color = Colors.Black,
-            Opacity = 0.45,
-        };
-
-    /// <summary>
     /// Exact aspect label logic matching RegionEditorWindow.DescribeAspect.
     /// </summary>
     private static string DescribeZoneAspect(int width, int height)
@@ -1204,15 +1337,7 @@ public partial class HighlightOverlayWindow : Window
         return Math.Max(1, a);
     }
 
-    private static WpfFontFamily ResolveMonoFont()
-    {
-        if (WpfApplication.Current?.Resources["MonoFont"] is WpfFontFamily font)
-        {
-            return font;
-        }
-
-        return new WpfFontFamily("Cascadia Mono, Consolas, Segoe UI");
-    }
+    private static WpfFontFamily ResolveMonoFont() => MonoFont;
 
     private static Rect UnionRects(IReadOnlyList<Rect> rects)
     {

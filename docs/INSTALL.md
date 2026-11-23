@@ -13,11 +13,9 @@ Public builds check **public GitHub Releases**. End users never enter a GitHub t
 | **`LatchUpdateService`** | In-app check/download via `Velopack.Sources.GithubSource` (no token in Release builds) |
 | **`.github/workflows/release.yml`** | On tag `v*`: build UI → `dotnet publish` → `vpk pack` → `vpk upload github` |
 
-Default update repo is baked at build time:
+Updates and support links point directly to `https://github.com/MattrAus/latch` (and `https://github.com/sponsors/MattrAus`).
 
-- MSBuild property `LatchGitHubRepoUrl` in `src/Latch.App/Latch.App.csproj` (`https://github.com/MattrAus/latch`)
-- GitHub Actions variable `LATCH_GITHUB_REPO_URL` (`https://github.com/MattrAus/latch`, configured on the repo)
-- Optional GitHub Actions variable `LATCH_TELEMETRY_URL` (`https://latch-telemetry.<subdomain>.workers.dev/v1/event` — see [`workers/latch-telemetry/README.md`](../workers/latch-telemetry/README.md))
+Optional GitHub Actions variable: `LATCH_TELEMETRY_URL` (`https://latch-telemetry.<subdomain>.workers.dev/v1/event` — see [`workers/latch-telemetry/README.md`](../workers/latch-telemetry/README.md)).
 
 Velopack pack id: **`Latch`** (`VelopackPackId`). Publisher / pack author: **MattrAus**.
 
@@ -57,7 +55,7 @@ Download the **Setup** asset from the release page for a clean install test.
 ## Local packaging (no upload)
 
 ```powershell
-.\build\package-release.ps1 -Version 0.1.2 -GitHubRepoUrl "https://github.com/MattrAus/latch"
+.\build\package-release.ps1 -Version 0.1.2
 # Or omit -Version to use the csproj / script default while Latch is pre-1.0.
 ```
 
@@ -66,9 +64,9 @@ Run `Releases\*-Setup.exe` to install. In-app updates only work from an installe
 ## Test the public update path
 
 1. Install an older Setup from GitHub Releases (or a local `Releases` build).
-2. In **Help → About Latch → Updates**, confirm the repo URL and click **Check**.
+2. Open **About Latch → Updates** and click **Check**.
 3. Tag and push a newer version; wait for CI to publish.
-4. **Check** again → **Install** → app restarts on the new version.
+4. **Check** again → **Install** → confirm **Restart Latch** to launch the new version.
 
 Optional: enable **Check on startup** in the same panel (installed builds only).
 
@@ -90,7 +88,7 @@ Never commit tokens. Never bake `LATCH_GITHUB_TOKEN` into Release packs or CI pu
 | --- | --- |
 | “Install Latch with the Velopack setup exe…” | You’re running an unpackaged debug build; use the Setup exe |
 | SmartScreen / unrecognized app | Expected while unsigned — download from official Releases only |
-| Rate limit / 404 on check | Confirm the repo is public and the About repo URL is correct |
+| Rate limit / 404 on check | Confirm `MattrAus/latch` is public (or set `LATCH_GITHUB_TOKEN` in a Debug build) |
 | CI `vpk download` fails on first release | Expected — workflow uses `continue-on-error`; deltas appear from the second release |
 | Every Alt+Win shortcut “unavailable” in Shortcuts | Exit duplicate Latch instances in the tray, then rebind in **Shortcuts** (stored in `config.json` → `shortcuts`) |
 

@@ -34,12 +34,11 @@ const STATIC_BY_GROUP: Record<
   snap: [
     {
       keys: ["Shift", "Drag"],
-      label:
-        "Snap on release; near a shared vertical seam, span adjacent zones in the same row",
+      label: "Snap on release; span adjacent zones near a shared seam",
     },
     {
       keys: ["Win", "←↑↓→"],
-      label: "Move focused window across Latch zones (toggle in Preferences)",
+      label: "Move focused window across Latch zones",
     },
   ],
   layouts: [],
@@ -128,11 +127,25 @@ function ShortcutKeys({
   )
 }
 
+function zoneShortLabel(binding: ShortcutBindingDto): string {
+  const match = /^zone(\d+)$/i.exec(binding.id)
+  if (match) {
+    return `Zone ${match[1]}`
+  }
+  return binding.label
+}
+
+function isZoneBinding(binding: ShortcutBindingDto): boolean {
+  return /^zone\d+$/i.test(binding.id)
+}
+
 function EditableShortcutRow({
   binding,
   isRecording,
   heldModifiers,
   captureHint,
+  compact = false,
+  showUnavailableDetail = true,
   onStartRecording,
   onCancelRecording,
   onClearBinding,
@@ -142,12 +155,15 @@ function EditableShortcutRow({
   isRecording: boolean
   heldModifiers: string[]
   captureHint: string | null
+  compact?: boolean
+  showUnavailableDetail?: boolean
   onStartRecording: () => void
   onCancelRecording: () => void
   onClearBinding: () => void
   onResetBinding: () => void
 }) {
   const rowRef = useRef<HTMLDivElement | null>(null)
+  const label = compact ? zoneShortLabel(binding) : binding.label
 
   useEffect(() => {
     if (!isRecording) {
@@ -173,27 +189,28 @@ function EditableShortcutRow({
     <div
       ref={rowRef}
       className={cn(
-        "flex items-center justify-between gap-4 px-4 py-2.5 transition-colors",
+        "flex items-center justify-between gap-3 px-3 transition-colors",
+        compact ? "py-1.5" : "py-2",
         isRecording && "bg-primary/[0.04]"
       )}
     >
       <div className="min-w-0 space-y-0.5">
-        <span className="block text-[13px] text-foreground">
-          {binding.label}
+        <span className="block text-[13px] leading-snug text-foreground">
+          {label}
         </span>
         {isRecording ? (
-          <span className="block text-[11px] text-primary">
+          <span className="block text-[11px] leading-snug text-primary">
             {captureHint ??
-              "Press Ctrl/Alt/Shift/Win + key · Backspace disables · Esc cancels"}
+              "Ctrl/Alt/Shift/Win + key · Backspace disables · Esc cancels"}
           </span>
-        ) : binding.unavailable ? (
-          <span className="block text-[11px] text-destructive">
-            Could not register — click the binding to choose another shortcut.
+        ) : binding.unavailable && showUnavailableDetail ? (
+          <span className="block text-[11px] leading-snug text-destructive">
+            Could not register — click to choose another shortcut.
           </span>
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         {!isRecording && binding.isCustom ? (
           <Button
             type="button"
@@ -212,10 +229,15 @@ function EditableShortcutRow({
           type="button"
           variant="outline"
           size="sm"
+          title={
+            binding.unavailable && !isRecording
+              ? "Could not register — click to choose another shortcut"
+              : binding.label
+          }
           className={cn(
-            "h-8 min-w-[8.25rem] justify-center px-2.5 font-mono text-xs",
+            "h-7 min-w-[7.5rem] justify-center px-2 font-mono text-xs",
             isRecording && "border-primary ring-2 ring-primary/45",
-            binding.unavailable && !isRecording && "border-destructive/40"
+            binding.unavailable && !isRecording && "border-destructive/50"
           )}
           onClick={() => {
             if (isRecording) {
@@ -249,7 +271,7 @@ function EditableShortcutRow({
               size="xs"
               title="Disable shortcut (Backspace)"
               onClick={onClearBinding}
-              className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+              className="h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
             >
               Disable
             </Button>
@@ -260,7 +282,7 @@ function EditableShortcutRow({
               title="Cancel recording (Esc)"
               aria-label="Cancel shortcut recording"
               onClick={onCancelRecording}
-              className="size-8 text-muted-foreground hover:text-foreground"
+              className="size-7 text-muted-foreground hover:text-foreground"
             >
               <XIcon className="size-3.5" />
             </Button>
@@ -273,8 +295,10 @@ function EditableShortcutRow({
 
 function StaticShortcutRow({ item }: { item: StaticShortcutItem }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-      <span className="min-w-0 text-[13px] text-foreground">{item.label}</span>
+    <div className="flex items-center justify-between gap-3 px-3 py-2">
+      <span className="min-w-0 text-[13px] leading-snug text-foreground">
+        {item.label}
+      </span>
       <ShortcutKeys keys={item.keys} />
     </div>
   )
@@ -302,6 +326,16 @@ export function ShortcutsSettingsPanel({
     }
     return grouped
   }, [bindings])
+
+  const snapGeneralBindings = useMemo(
+    () => bindingsByGroup.snap.filter((b) => !isZoneBinding(b)),
+    [bindingsByGroup.snap]
+  )
+
+  const zoneBindings = useMemo(
+    () => bindingsByGroup.snap.filter(isZoneBinding),
+    [bindingsByGroup.snap]
+  )
 
   const cancelCapture = useCallback(() => {
     setRecordingId(null)
@@ -405,13 +439,24 @@ export function ShortcutsSettingsPanel({
     sendCommand({ type: "beginShortcutCapture", actionId })
   }
 
+  const clearBinding = (actionId: string) => {
+    sendCommand({ type: "clearShortcut", actionId })
+    setRecordingId(null)
+    setHeldModifiers([])
+    setCaptureHint(null)
+  }
+
   const showLoadNote =
     hotkeyRegistrationIssueCount > 0 &&
     !loadNoteDismissed &&
     recordingId === null
 
+  const snapStaticItems = STATIC_BY_GROUP.snap.filter(
+    (item) => item.keys[0] !== "Win" || winArrowSnap !== false
+  )
+
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
       <div className="space-y-0.5">
         <h2 className="text-sm font-semibold tracking-tight text-foreground">
           Keyboard Shortcuts
@@ -444,34 +489,97 @@ export function ShortcutsSettingsPanel({
         </Alert>
       ) : null}
 
-      <div className="flex flex-col gap-3">
-        {(["snap", "layouts", "force"] as const).map((groupId) => {
-          const staticItems = STATIC_BY_GROUP[groupId].filter(
-            (item) => item.keys[0] !== "Win" || winArrowSnap !== false
-          )
-          const editable = bindingsByGroup[groupId]
-          if (staticItems.length === 0 && editable.length === 0) {
-            return null
-          }
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+        <section className="overflow-hidden rounded-lg border bg-card">
+          <div className="border-b bg-muted/25 px-3 py-1.5">
+            <h3 className="text-xs font-medium text-muted-foreground">
+              {GROUP_TITLES.snap}
+            </h3>
+          </div>
+          <div className="divide-y divide-border/60">
+            {snapStaticItems.map((item) => (
+              <StaticShortcutRow key={item.label} item={item} />
+            ))}
+            {snapGeneralBindings.map((binding) => (
+              <EditableShortcutRow
+                key={binding.id}
+                binding={binding}
+                isRecording={recordingId === binding.id}
+                heldModifiers={
+                  recordingId === binding.id ? heldModifiers : []
+                }
+                captureHint={recordingId === binding.id ? captureHint : null}
+                onStartRecording={() => startCapture(binding.id)}
+                onCancelRecording={cancelCapture}
+                onClearBinding={() => clearBinding(binding.id)}
+                onResetBinding={() =>
+                  sendCommand({ type: "resetShortcut", actionId: binding.id })
+                }
+              />
+            ))}
+          </div>
+        </section>
 
-          return (
-            <section
-              key={groupId}
-              className="overflow-hidden rounded-lg border bg-card"
-            >
-              <div className="border-b bg-muted/25 px-4 py-1.5">
-                <h3 className="text-xs font-medium text-muted-foreground">
-                  {GROUP_TITLES[groupId]}
-                </h3>
-              </div>
-              <div className="divide-y divide-border/60">
-                {staticItems.map((item) => (
-                  <StaticShortcutRow key={item.label} item={item} />
-                ))}
-                {editable.map((binding) => (
+        <div className="flex flex-col gap-3">
+          {(["layouts", "force"] as const).map((groupId) => {
+            const editable = bindingsByGroup[groupId]
+            if (editable.length === 0) {
+              return null
+            }
+
+            return (
+              <section
+                key={groupId}
+                className="overflow-hidden rounded-lg border bg-card"
+              >
+                <div className="border-b bg-muted/25 px-3 py-1.5">
+                  <h3 className="text-xs font-medium text-muted-foreground">
+                    {GROUP_TITLES[groupId]}
+                  </h3>
+                </div>
+                <div className="divide-y divide-border/60">
+                  {editable.map((binding) => (
+                    <EditableShortcutRow
+                      key={binding.id}
+                      binding={binding}
+                      isRecording={recordingId === binding.id}
+                      heldModifiers={
+                        recordingId === binding.id ? heldModifiers : []
+                      }
+                      captureHint={
+                        recordingId === binding.id ? captureHint : null
+                      }
+                      onStartRecording={() => startCapture(binding.id)}
+                      onCancelRecording={cancelCapture}
+                      onClearBinding={() => clearBinding(binding.id)}
+                      onResetBinding={() =>
+                        sendCommand({
+                          type: "resetShortcut",
+                          actionId: binding.id,
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+
+        {zoneBindings.length > 0 ? (
+          <section className="overflow-hidden rounded-lg border bg-card md:col-span-2">
+            <div className="border-b bg-muted/25 px-3 py-1.5">
+              <h3 className="text-xs font-medium text-muted-foreground">
+                Send to zone
+              </h3>
+            </div>
+            <div className="grid grid-cols-1 gap-px bg-border/60 sm:grid-cols-2 lg:grid-cols-3">
+              {zoneBindings.map((binding) => (
+                <div key={binding.id} className="bg-card">
                   <EditableShortcutRow
-                    key={binding.id}
                     binding={binding}
+                    compact
+                    showUnavailableDetail={false}
                     isRecording={recordingId === binding.id}
                     heldModifiers={
                       recordingId === binding.id ? heldModifiers : []
@@ -481,15 +589,7 @@ export function ShortcutsSettingsPanel({
                     }
                     onStartRecording={() => startCapture(binding.id)}
                     onCancelRecording={cancelCapture}
-                    onClearBinding={() => {
-                      sendCommand({
-                        type: "clearShortcut",
-                        actionId: binding.id,
-                      })
-                      setRecordingId(null)
-                      setHeldModifiers([])
-                      setCaptureHint(null)
-                    }}
+                    onClearBinding={() => clearBinding(binding.id)}
                     onResetBinding={() =>
                       sendCommand({
                         type: "resetShortcut",
@@ -497,11 +597,11 @@ export function ShortcutsSettingsPanel({
                       })
                     }
                   />
-                ))}
-              </div>
-            </section>
-          )
-        })}
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   )

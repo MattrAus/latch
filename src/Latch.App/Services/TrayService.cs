@@ -10,10 +10,8 @@ public sealed class TrayService : IDisposable
     private readonly LayoutController _layouts;
     private readonly WindowSnapper _snapper;
     private readonly BorderlessForceService _borderless;
-    private readonly ConfigService _config;
     private readonly WinEventHub _winEvents;
     private readonly WindowsThemeService _theme;
-    private readonly LatchUpdateService _updates;
     private readonly MonitorService _monitors;
     private bool _disposed;
 
@@ -21,19 +19,15 @@ public sealed class TrayService : IDisposable
         LayoutController layouts,
         WindowSnapper snapper,
         BorderlessForceService borderless,
-        ConfigService config,
         WinEventHub winEvents,
         WindowsThemeService theme,
-        LatchUpdateService updates,
         MonitorService monitors)
     {
         _layouts = layouts;
         _snapper = snapper;
         _borderless = borderless;
-        _config = config;
         _winEvents = winEvents;
         _theme = theme;
-        _updates = updates;
         _monitors = monitors;
 
         _icon = new NotifyIcon
@@ -131,14 +125,13 @@ public sealed class TrayService : IDisposable
 
     private void OpenBugReport()
     {
-        var url = LatchSupportLinks.BuildBugReportUrl(_updates, _monitors);
+        var url = LatchSupportLinks.BuildBugReportUrl(_monitors);
         OpenUrl(url);
     }
 
-    private void OpenSponsor()
+    private static void OpenSponsor()
     {
-        var url = LatchSupportLinks.ResolveSponsorUrl(_config.General);
-        OpenUrl(url);
+        OpenUrl(LatchSupportLinks.SponsorUrl);
     }
 
     private static void OpenUrl(string url)

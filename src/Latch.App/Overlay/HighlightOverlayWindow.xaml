@@ -1,6 +1,8 @@
 <Window x:Class="Latch.App.Overlay.HighlightOverlayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{x:Null}"
+        FontFamily="Segoe UI"
         WindowStyle="None"
         WindowStartupLocation="Manual"
         AllowsTransparency="True"
@@ -13,7 +15,8 @@
         ShowActivated="False"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Ideal">
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="Grayscale">
     <Grid x:Name="RootHost" IsHitTestVisible="False">
         <Border x:Name="BackdropScrim"
                 Panel.ZIndex="0"

@@ -1,56 +1,46 @@
 using System.Reflection;
 using Latch.App.Native;
-using Latch.Core.Config;
 
 namespace Latch.App.Services;
 
 internal static class LatchSupportLinks
 {
-    public const string DefaultSponsorUrl = "https://github.com/sponsors/MattrAus";
-    public const string DefaultRepoUrl = "https://github.com/MattrAus/latch";
+    public const string RepoUrl = "https://github.com/MattrAus/latch";
+    public const string SponsorUrl = "https://github.com/sponsors/MattrAus";
+    public const string LicenseUrl = $"{RepoUrl}/blob/main/LICENSE";
+    public const string PrivacyUrl = $"{RepoUrl}/blob/main/docs/PRIVACY.md";
+    public const string SupportGuideUrl = $"{RepoUrl}/blob/main/.github/SUPPORT.md";
+    public const string FeatureRequestUrl = $"{RepoUrl}/issues/new?template=feature_request.yml";
 
-    public static string ResolveSponsorUrl(GeneralSettingsDto? general)
+    public static string BuildReleaseTagUrl(string? version)
     {
-        var custom = general?.DonateUrl?.Trim();
-        if (!string.IsNullOrEmpty(custom)
-            && Uri.TryCreate(custom, UriKind.Absolute, out var uri)
-            && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(version))
         {
-            return custom;
+            return $"{RepoUrl}/releases";
         }
 
-        return DefaultSponsorUrl;
+        var trimmed = version.Trim();
+        var tag = trimmed.StartsWith('v') ? trimmed : $"v{trimmed}";
+        return $"{RepoUrl}/releases/tag/{Uri.EscapeDataString(tag)}";
     }
 
-    public static string ResolveSponsorLabel(GeneralSettingsDto? general)
+    public static bool IsAllowedRepoHttpsUrl(string? url)
     {
-        var label = general?.DonateLabel?.Trim();
-        return string.IsNullOrEmpty(label) ? "Sponsor Latch" : label;
-    }
-
-    public static string ResolveRepoBaseUrl(LatchUpdateService? updates)
-    {
-        var candidate = updates?.EffectiveGitHubRepoUrl?.Trim();
-        if (LatchUpdateService.IsValidGitHubRepoUrl(candidate))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
-            return candidate!.TrimEnd('/');
+            return false;
         }
 
-        return DefaultRepoUrl;
+        return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+               && (uri.AbsolutePath.Equals("/MattrAus/latch", StringComparison.OrdinalIgnoreCase)
+                   || uri.AbsolutePath.StartsWith("/MattrAus/latch/", StringComparison.OrdinalIgnoreCase));
     }
-
-    public static string BuildSupportGuideUrl(LatchUpdateService? updates) =>
-        $"{ResolveRepoBaseUrl(updates)}/blob/main/.github/SUPPORT.md";
-
-    public static string BuildFeatureRequestUrl(LatchUpdateService? updates) =>
-        $"{ResolveRepoBaseUrl(updates)}/issues/new?template=feature_request.yml";
 
     public static string BuildBugReportUrl(
-        LatchUpdateService? updates,
         MonitorService? monitorService,
         string? appVersion = null)
     {
-        var repoBase = ResolveRepoBaseUrl(updates);
         var version = string.IsNullOrWhiteSpace(appVersion)
             ? $"v{ResolveAssemblyVersion()}"
             : (appVersion.StartsWith('v') ? appVersion : $"v{appVersion}");
@@ -85,7 +75,7 @@ internal static class LatchSupportLinks
             }
         }
 
-        return $"{repoBase}/issues/new?{string.Join("&", query)}";
+        return $"{RepoUrl}/issues/new?{string.Join("&", query)}";
     }
 
     private static string ResolveAssemblyVersion()

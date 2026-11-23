@@ -50,7 +50,7 @@ public sealed class AppServices : IDisposable
 
     public void StartUi(MainWindow mainWindow)
     {
-        Tray = new TrayService(Controller, Snapper, Borderless, Config, WinEvents, Theme, Updates, Monitors);
+        Tray = new TrayService(Controller, Snapper, Borderless, WinEvents, Theme, Monitors);
         Hotkeys = new HotkeyService(Controller, Snapper, Borderless, Monitors, WinEvents, Config, WinArrowSnap);
         Hotkeys.Register(mainWindow);
         mainWindow.AttachHotkeyEvents(Hotkeys);
@@ -93,6 +93,7 @@ public sealed class AppServices : IDisposable
         WinEvents.Start();
         Reconcile.Start();
         AppIcons.StartBackgroundDiscovery();
+        Highlight.WarmPrimaryDragHover();
     }
 
     public void Dispose()

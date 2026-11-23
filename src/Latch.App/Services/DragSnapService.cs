@@ -1,32 +1,28 @@
-using System.Threading;
-using System.Windows.Threading;
 using Latch.App.Native;
 using Latch.Core.Layout;
 using Latch.Core.Regions;
-using BackgroundTimer = System.Threading.Timer;
-using WpfApplication = System.Windows.Application;
 
 namespace Latch.App.Services;
 
 /// <summary>
-/// Out-of-process Shift+Drag window snapping using WinEvent MOVESIZESTART/END + cursor polling.
-/// Zero DLL injection, zero mouse hooks.
+/// Out-of-process Shift+Drag window snapping driven by real-time <c>EVENT_OBJECT_LOCATIONCHANGE</c>
+/// notifications on <c>Latch.OverlayThread</c>. Zero DLL injection, zero global mouse hooks.
 /// </summary>
 public sealed class DragSnapService : IDisposable
 {
+    private const double SeamEnterDip = 16.0;
+    private const double SeamExitHysteresisDip = 6.0;
+
     private readonly LayoutSession _layouts;
     private readonly MonitorService _monitors;
     private readonly HighlightService _highlight;
     private readonly WindowSnapper _snapper;
     private readonly BorderlessForceService _borderless;
     private readonly ConfigService _config;
-    private readonly DispatcherTimer _pollTimer;
     private readonly object _dragGate = new();
 
-    private BackgroundTimer? _selfPoll;
-    private int _selfPollBusy;
-    private int _selfHighlightPending;
     private IntPtr _draggingHwnd;
+    private bool _dragIsSoftResistant;
     private RegionRect? _dragStartBounds;
     private uint _dragStartDpi;
     private MonitorInfoDto? _activeMonitor;
@@ -34,6 +30,12 @@ public sealed class DragSnapService : IDisposable
     private IReadOnlyList<int> _hoveredZoneIndices = Array.Empty<int>();
     private RegionRect? _hoveredSpanBounds;
     private bool _shiftEngaged;
+
+    // Cached leaf flatten result inside the active drag session (accessed on Latch.OverlayThread).
+    private string? _cachedLeavesMonitorKey;
+    private RegionLayout? _cachedLeavesLayout;
+    private RegionRect _cachedLeavesArea;
+    private IReadOnlyList<RegionRect>? _cachedLeaves;
 
     public DragSnapService(
         LayoutSession layouts,
@@ -49,9 +51,6 @@ public sealed class DragSnapService : IDisposable
         _snapper = snapper;
         _borderless = borderless;
         _config = config;
-
-        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _pollTimer.Tick += OnPollTick;
     }
 
     public event Action<string>? StatusChanged;
@@ -102,16 +101,25 @@ public sealed class DragSnapService : IDisposable
             _snapper.SetPendingPreDragBounds(root, preDragNormal, startDpi);
         }
 
-        // The dashboard's own move loop runs on this UI thread, so a DispatcherTimer
-        // never ticks until the drag ends. Sample that drag on a thread-pool timer.
         var shiftDragEnabled = _config.General.ShiftDragSnap;
-        var selfDrag = shiftDragEnabled && WindowSnapper.IsLatchMainWindow(root);
-        BackgroundTimer? previousPoll;
+        var isSelfDrag = WindowSnapper.IsLatchMainWindow(root);
+        var isSoftResistant = !isSelfDrag && BorderlessForceService.LooksSoftResistant(root);
+
+        MonitorInfoDto? startMonitor = null;
+        RegionLayout? startLayout = null;
+        if (shiftDragEnabled)
+        {
+            startMonitor = _monitors.FromCursor() ?? _monitors.FromWindow(root);
+            if (startMonitor is not null)
+            {
+                startLayout = _layouts.GetActive(startMonitor.Key, startMonitor.WorkArea);
+            }
+        }
+
         lock (_dragGate)
         {
-            previousPoll = _selfPoll;
-            _selfPoll = null;
             _draggingHwnd = root;
+            _dragIsSoftResistant = isSoftResistant;
             _dragStartBounds = startVisible;
             _dragStartDpi = startDpi;
             _hoveredZone = -1;
@@ -119,179 +127,65 @@ public sealed class DragSnapService : IDisposable
             _hoveredSpanBounds = null;
             _activeMonitor = null;
             _shiftEngaged = false;
-            Volatile.Write(ref _selfHighlightPending, 0);
-            if (selfDrag)
-            {
-                _selfPoll = new BackgroundTimer(OnSelfPoll, null, 16, 16);
-            }
+            _cachedLeavesMonitorKey = null;
+            _cachedLeavesLayout = null;
+            _cachedLeaves = null;
         }
 
-        previousPoll?.Dispose();
-        if (!shiftDragEnabled || selfDrag)
+        if (shiftDragEnabled)
         {
-            _pollTimer.Stop();
+            _highlight.StartDragTracking(root, startMonitor, startLayout, SampleDragOnOverlayThread);
         }
         else
         {
-            _pollTimer.Start();
+            _highlight.StopDragTracking(hideOverlay: true);
         }
     }
 
-    private void OnSelfPoll(object? _)
+    private void SampleDragOnOverlayThread()
     {
-        if (Interlocked.Exchange(ref _selfPollBusy, 1) != 0)
-        {
-            return;
-        }
-
-        try
-        {
-            IntPtr hwnd;
-            lock (_dragGate)
-            {
-                hwnd = _draggingHwnd;
-            }
-
-            if (hwnd == IntPtr.Zero)
-            {
-                return;
-            }
-
-            var dispatcher = WpfApplication.Current?.Dispatcher;
-            if (!NativeMethods.IsWindow(hwnd) || !_config.General.ShiftDragSnap)
-            {
-                dispatcher?.BeginInvoke(CancelDrag);
-                return;
-            }
-
-            var shiftDown = NativeMethods.IsKeyDown(NativeMethods.VK_SHIFT);
-            MonitorInfoDto? monitor = null;
-            var zone = -1;
-            IReadOnlyList<int> zoneIndices = Array.Empty<int>();
-            RegionRect? spanBounds = null;
-            if (shiftDown && NativeMethods.GetCursorPos(out var pt))
-            {
-                monitor = _monitors.FromCursor();
-                if (monitor is not null)
-                {
-                    var layout = _layouts.GetActive(monitor.Key, monitor.WorkArea);
-                    var leaves = RegionGeometry.Flatten(layout, monitor.WorkArea);
-                    var pick = ZoneSeamSpan.ResolveAtPoint(leaves, pt.X, pt.Y);
-                    zoneIndices = pick.ZoneIndices;
-                    spanBounds = pick.CombinedBounds;
-                    zone = zoneIndices.Count > 0 ? zoneIndices[0] : -1;
-                }
-            }
-
-            bool needsUiUpdate;
-            lock (_dragGate)
-            {
-                if (_draggingHwnd != hwnd)
-                {
-                    return;
-                }
-
-                if (!shiftDown)
-                {
-                    needsUiUpdate = _shiftEngaged;
-                    _shiftEngaged = false;
-                    _hoveredZone = -1;
-                    _hoveredZoneIndices = Array.Empty<int>();
-                    _hoveredSpanBounds = null;
-                    _activeMonitor = null;
-                }
-                else
-                {
-                    var wasEngaged = _shiftEngaged;
-                    _shiftEngaged = monitor is not null && zone >= 0;
-                    _activeMonitor = monitor;
-                    _hoveredZone = zone;
-                    _hoveredZoneIndices = zoneIndices;
-                    _hoveredSpanBounds = spanBounds;
-                    needsUiUpdate = _shiftEngaged || wasEngaged;
-                }
-            }
-
-            if (needsUiUpdate && Interlocked.Exchange(ref _selfHighlightPending, 1) == 0)
-            {
-                dispatcher?.BeginInvoke(ApplySelfDragHighlight);
-            }
-        }
-        catch
-        {
-            // Never let a background timer exception terminate the process.
-        }
-        finally
-        {
-            Volatile.Write(ref _selfPollBusy, 0);
-        }
-    }
-
-    private void ApplySelfDragHighlight()
-    {
-        Volatile.Write(ref _selfHighlightPending, 0);
-
-        bool dragging;
-        bool shift;
-        MonitorInfoDto? monitor;
-        int zone;
-        IReadOnlyList<int> zoneIndices;
+        IntPtr hwnd;
+        bool isSoftResistant;
+        uint dragDpi;
+        bool wasSpanning;
+        bool wasEngaged;
         lock (_dragGate)
         {
-            dragging = _draggingHwnd != IntPtr.Zero;
-            shift = _shiftEngaged;
-            monitor = _activeMonitor;
-            zone = _hoveredZone;
-            zoneIndices = _hoveredZoneIndices;
+            hwnd = _draggingHwnd;
+            isSoftResistant = _dragIsSoftResistant;
+            dragDpi = _dragStartDpi;
+            wasEngaged = _shiftEngaged;
+            wasSpanning = _shiftEngaged && _hoveredZoneIndices.Count > 1;
         }
 
-        if (!dragging)
+        if (hwnd == IntPtr.Zero)
         {
             return;
         }
 
-        if (!shift || monitor is null || zone < 0)
-        {
-            _highlight.HideDragHover();
-            return;
-        }
-
-        var layout = _layouts.GetActive(monitor.Key, monitor.WorkArea);
-        _highlight.ShowDragHover(monitor, layout, zoneIndices);
-    }
-
-    private void OnPollTick(object? sender, EventArgs e)
-    {
-        if (_draggingHwnd == IntPtr.Zero || !NativeMethods.IsWindow(_draggingHwnd))
+        if (!NativeMethods.IsWindow(hwnd))
         {
             CancelDrag();
             return;
         }
 
-        if (!_config.General.ShiftDragSnap)
-        {
-            if (_shiftEngaged)
-            {
-                _shiftEngaged = false;
-                _hoveredZone = -1;
-                _hoveredZoneIndices = Array.Empty<int>();
-                _hoveredSpanBounds = null;
-                _highlight.HideDragHover();
-            }
-
-            _pollTimer.Stop();
-            return;
-        }
-
-        var shiftDown = NativeMethods.IsKeyDown(NativeMethods.VK_SHIFT);
+        var shiftDown = _config.General.ShiftDragSnap && NativeMethods.IsKeyDown(NativeMethods.VK_SHIFT);
         if (!shiftDown)
         {
-            if (_shiftEngaged)
+            if (wasEngaged)
             {
-                _shiftEngaged = false;
-                _hoveredZone = -1;
-                _hoveredZoneIndices = Array.Empty<int>();
-                _hoveredSpanBounds = null;
+                lock (_dragGate)
+                {
+                    if (_draggingHwnd == hwnd)
+                    {
+                        _shiftEngaged = false;
+                        _activeMonitor = null;
+                        _hoveredZone = -1;
+                        _hoveredZoneIndices = Array.Empty<int>();
+                        _hoveredSpanBounds = null;
+                    }
+                }
+
                 _highlight.HideDragHover();
             }
 
@@ -303,37 +197,76 @@ public sealed class DragSnapService : IDisposable
             return;
         }
 
-        var monitor = _monitors.FromCursor();
+        var monitor = _monitors.FromPoint(pt.X, pt.Y);
         if (monitor is null)
         {
             return;
         }
 
-        var area = BorderlessForceService.LooksSoftResistant(_draggingHwnd)
-            ? monitor.Bounds
-            : monitor.WorkArea;
+        var area = isSoftResistant ? monitor.Bounds : monitor.WorkArea;
         var layout = _layouts.GetActive(monitor.Key, area);
-        var leaves = RegionGeometry.Flatten(layout, area);
-        var pick = ZoneSeamSpan.ResolveAtPoint(leaves, pt.X, pt.Y);
+        var leaves = GetOrFlattenLeaves(monitor.Key, layout, area);
+        var seamTolerancePx = ComputeSeamTolerancePx(dragDpi, wasSpanning);
+        var pick = ZoneSeamSpan.ResolveAtPoint(leaves, pt.X, pt.Y, seamTolerancePx);
+        var zoneIndices = pick.ZoneIndices;
+        var zone = zoneIndices.Count > 0 ? zoneIndices[0] : -1;
 
-        _shiftEngaged = pick.ZoneIndices.Count > 0;
-        _activeMonitor = monitor;
-        _hoveredZoneIndices = pick.ZoneIndices;
-        _hoveredSpanBounds = pick.CombinedBounds;
-        _hoveredZone = _hoveredZoneIndices.Count > 0 ? _hoveredZoneIndices[0] : -1;
-        if (_hoveredZone >= 0)
+        lock (_dragGate)
         {
-            _highlight.ShowDragHover(monitor, layout, _hoveredZoneIndices);
+            if (_draggingHwnd != hwnd)
+            {
+                return;
+            }
+
+            _shiftEngaged = zone >= 0;
+            _activeMonitor = zone >= 0 ? monitor : null;
+            _hoveredZone = zone;
+            _hoveredZoneIndices = zoneIndices;
+            _hoveredSpanBounds = zone >= 0 ? pick.CombinedBounds : null;
         }
-        else
+
+        if (zone >= 0)
+        {
+            _highlight.ShowDragHover(monitor, layout, zoneIndices);
+        }
+        else if (wasEngaged)
         {
             _highlight.HideDragHover();
         }
     }
 
+    private static double ComputeSeamTolerancePx(uint dpi, bool currentlySpanning)
+    {
+        var scale = dpi > 0 ? dpi / 96.0 : 1.0;
+        var dip = currentlySpanning ? SeamEnterDip + SeamExitHysteresisDip : SeamEnterDip;
+        return Math.Max(ZoneSeamSpan.DefaultTolerancePx, Math.Round(dip * scale));
+    }
+
+    private IReadOnlyList<RegionRect> GetOrFlattenLeaves(
+        string monitorKey,
+        RegionLayout layout,
+        RegionRect area)
+    {
+        if (_cachedLeaves is not null
+            && ReferenceEquals(_cachedLeavesLayout, layout)
+            && _cachedLeavesMonitorKey == monitorKey
+            && _cachedLeavesArea == area)
+        {
+            return _cachedLeaves;
+        }
+
+        var flattened = RegionGeometry.Flatten(layout, area);
+        _cachedLeavesMonitorKey = monitorKey;
+        _cachedLeavesLayout = layout;
+        _cachedLeavesArea = area;
+        _cachedLeaves = flattened;
+        return flattened;
+    }
+
     private void EndDrag(IntPtr hwnd)
     {
         IntPtr targetHwnd;
+        bool isSoftResistant;
         RegionRect? dragStartBounds;
         uint dragStartDpi;
         bool shiftHeldAtRelease;
@@ -341,6 +274,7 @@ public sealed class DragSnapService : IDisposable
         int zone;
         IReadOnlyList<int> zoneIndices;
         RegionRect? spanBounds;
+        bool wasSpanning;
         lock (_dragGate)
         {
             if (_draggingHwnd == IntPtr.Zero
@@ -350,6 +284,7 @@ public sealed class DragSnapService : IDisposable
             }
 
             targetHwnd = _draggingHwnd;
+            isSoftResistant = _dragIsSoftResistant;
             dragStartBounds = _dragStartBounds;
             dragStartDpi = _dragStartDpi;
             shiftHeldAtRelease = _config.General.ShiftDragSnap && NativeMethods.IsKeyDown(NativeMethods.VK_SHIFT);
@@ -357,20 +292,22 @@ public sealed class DragSnapService : IDisposable
             zone = _hoveredZone;
             zoneIndices = _hoveredZoneIndices;
             spanBounds = _hoveredSpanBounds;
+            wasSpanning = _shiftEngaged && _hoveredZoneIndices.Count > 1;
         }
 
-        // Refresh cursor hit-test on release so quick Shift+Drops (<16ms poll window) resolve accurately.
+        // Refresh cursor hit-test on release so quick Shift+Drops resolve accurately.
         if (shiftHeldAtRelease && NativeMethods.GetCursorPos(out var releasePt))
         {
-            var releaseMonitor = _monitors.FromCursor();
+            var releaseMonitor = _monitors.FromPoint(releasePt.X, releasePt.Y);
             if (releaseMonitor is not null)
             {
-                var area = BorderlessForceService.LooksSoftResistant(targetHwnd)
+                var area = isSoftResistant
                     ? releaseMonitor.Bounds
                     : releaseMonitor.WorkArea;
                 var layout = _layouts.GetActive(releaseMonitor.Key, area);
                 var leaves = RegionGeometry.Flatten(layout, area);
-                var pick = ZoneSeamSpan.ResolveAtPoint(leaves, releasePt.X, releasePt.Y);
+                var seamTolerancePx = ComputeSeamTolerancePx(dragStartDpi, wasSpanning);
+                var pick = ZoneSeamSpan.ResolveAtPoint(leaves, releasePt.X, releasePt.Y, seamTolerancePx);
                 if (pick.ZoneIndices.Count > 0)
                 {
                     monitor = releaseMonitor;
@@ -384,8 +321,6 @@ public sealed class DragSnapService : IDisposable
         var shouldSnap = shiftHeldAtRelease && monitor is not null && zone >= 0;
         if (shouldSnap && monitor is not null)
         {
-            StopPollingTimers();
-
             try
             {
                 var snapped = zoneIndices.Count > 1 && spanBounds is { } bounds
@@ -405,7 +340,7 @@ public sealed class DragSnapService : IDisposable
                 }
                 else
                 {
-                    _highlight.HideDragHover();
+                    _highlight.StopDragTracking(hideOverlay: true);
                 }
             }
             finally
@@ -448,30 +383,14 @@ public sealed class DragSnapService : IDisposable
         }
     }
 
-    private void StopPollingTimers()
-    {
-        BackgroundTimer? selfPoll;
-        lock (_dragGate)
-        {
-            selfPoll = _selfPoll;
-            _selfPoll = null;
-            Volatile.Write(ref _selfHighlightPending, 0);
-        }
-
-        _pollTimer.Stop();
-        selfPoll?.Dispose();
-    }
-
     private void ResetDragState()
     {
-        BackgroundTimer? selfPoll;
         IntPtr previousHwnd;
         lock (_dragGate)
         {
-            selfPoll = _selfPoll;
-            _selfPoll = null;
             previousHwnd = _draggingHwnd;
             _draggingHwnd = IntPtr.Zero;
+            _dragIsSoftResistant = false;
             _dragStartBounds = null;
             _dragStartDpi = 0;
             _activeMonitor = null;
@@ -479,11 +398,11 @@ public sealed class DragSnapService : IDisposable
             _hoveredZoneIndices = Array.Empty<int>();
             _hoveredSpanBounds = null;
             _shiftEngaged = false;
-            Volatile.Write(ref _selfHighlightPending, 0);
+            _cachedLeavesMonitorKey = null;
+            _cachedLeavesLayout = null;
+            _cachedLeaves = null;
         }
 
-        _pollTimer.Stop();
-        selfPoll?.Dispose();
         if (previousHwnd != IntPtr.Zero)
         {
             _snapper.ClearPendingPreDragBounds(previousHwnd);
@@ -493,7 +412,7 @@ public sealed class DragSnapService : IDisposable
     private void CancelDrag()
     {
         ResetDragState();
-        _highlight.HideDragHover();
+        _highlight.StopDragTracking(hideOverlay: true);
     }
 
     public void Dispose() => CancelDrag();

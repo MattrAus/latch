@@ -690,6 +690,11 @@ public partial class MainWindow : Window
         }
 
         await Task.Run(() => _services.Updates.SyncLocalPendingRestart()).ConfigureAwait(true);
+        if (_services.Updates.ReadyToRestartVersion is not null)
+        {
+            await _services.Updates.EnsureReleaseNotesAsync().ConfigureAwait(true);
+        }
+
         _bridge.PushState();
 
         if (!_services.Updates.CheckOnStartup)

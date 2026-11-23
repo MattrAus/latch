@@ -8,25 +8,19 @@ import {
   type PointerEvent,
 } from "react"
 import {
-  BugIcon,
   CircleHelpIcon,
-  FolderOpenIcon,
-  HeartIcon,
-  InfoIcon,
   KeyboardIcon,
-  LifeBuoyIcon,
-  LightbulbIcon,
   MonitorIcon,
-  MoonIcon,
   OctagonXIcon,
   SlidersHorizontalIcon,
-  SunIcon,
   WandSparklesIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { AboutDialog } from "@/components/latch/about-dialog"
 import { MonitorStudio } from "@/components/latch/monitor-studio"
+import { PreferencesDialog } from "@/components/latch/preferences-dialog"
 import { PresetGallery } from "@/components/latch/preset-gallery"
+import { ReleaseNotesDialog } from "@/components/latch/release-notes-dialog"
 import { RulesPanel } from "@/components/latch/rules-panel"
 import { ShortcutsSettingsPanel } from "@/components/latch/shortcuts-settings-panel"
 import {
@@ -36,38 +30,11 @@ import {
 } from "@/components/latch/update-banner"
 import { UpdateRestartDialog } from "@/components/latch/update-restart-dialog"
 import { WelcomeDialog } from "@/components/latch/welcome-dialog"
-import { useTheme, type Theme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover"
 import {
   SegmentedTabs,
   type SegmentedTabItem,
 } from "@/components/ui/segmented-tabs"
-import { Separator } from "@/components/ui/separator"
-import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   Tooltip,
   TooltipContent,
@@ -97,7 +64,6 @@ function isTitlebarInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const { theme, setTheme } = useTheme()
   const [state, setState] = useState<AppState>(FALLBACK_STATE)
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     const tab = new URLSearchParams(window.location.search).get("tab")
@@ -118,8 +84,8 @@ export function App() {
   } | null>(null)
   const [draftRuleExe, setDraftRuleExe] = useState<string | null>(null)
   const [prefsOpen, setPrefsOpen] = useState(false)
-  const [helpOpen, setHelpOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false)
   const [bannerDismissedKey, setBannerDismissedKey] = useState<string | null>(
     null
   )
@@ -250,6 +216,7 @@ export function App() {
         case "updateReadyToRestart":
           setBannerDismissedKey(null)
           setAboutOpen(false)
+          setReleaseNotesOpen(false)
           setRestartDialogVersion(evt.version)
           break
         case "exePicked":
@@ -663,382 +630,51 @@ export function App() {
           />
 
           <div className="app-region-no-drag flex shrink-0 items-center gap-0.5">
-            <Popover
-              open={prefsOpen}
-              onOpenChange={(nextOpen) => {
-                if (nextOpen) clearPresetPreview()
-                setPrefsOpen(nextOpen)
-              }}
-            >
-              <Tooltip open={prefsOpen ? false : undefined}>
-                <TooltipTrigger
-                  render={
-                    <PopoverTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Preferences"
-                          className="size-7 text-muted-foreground hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
-                        />
-                      }
-                    />
-                  }
-                >
-                  <SlidersHorizontalIcon className="size-3.5" />
-                </TooltipTrigger>
-                <TooltipContent side="bottom">Preferences</TooltipContent>
-              </Tooltip>
-
-              <PopoverContent
-                align="start"
-                className="max-h-[min(84dvh,calc(100vh-4rem))] w-80 overflow-y-auto"
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Preferences"
+                    onClick={() => {
+                      clearPresetPreview()
+                      setPrefsOpen(true)
+                    }}
+                    className="size-7 text-muted-foreground hover:text-foreground"
+                  />
+                }
               >
-                <PopoverHeader>
-                  <PopoverTitle>Preferences</PopoverTitle>
-                  <PopoverDescription>
-                    Window snapping and zone behavior.
-                  </PopoverDescription>
-                </PopoverHeader>
+                <SlidersHorizontalIcon className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Preferences</TooltipContent>
+            </Tooltip>
 
-                <FieldGroup className="gap-3.5">
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor="pref-shift-drag">
-                        Shift + Drag to snap
-                      </FieldLabel>
-                      <FieldDescription>
-                        Hold Shift while dragging a window
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-shift-drag"
-                      size="sm"
-                      checked={state.general.shiftDragSnap}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ shiftDragSnap: checked })
-                      }
-                    />
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor="pref-max-snap">
-                        Maximize into zone
-                      </FieldLabel>
-                      <FieldDescription>
-                        Hold Shift while maximizing for full screen
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-max-snap"
-                      size="sm"
-                      checked={state.general.snapOnMaximize}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ snapOnMaximize: checked })
-                      }
-                    />
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor="pref-caption-flyout">
-                        Caption snap flyout
-                      </FieldLabel>
-                      <FieldDescription>
-                        Hover maximize to pick a Latch zone
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-caption-flyout"
-                      size="sm"
-                      checked={state.general.captionSnapFlyout ?? true}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ captionSnapFlyout: checked })
-                      }
-                    />
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor="pref-smooth-snap">
-                        Smooth snap motion
-                      </FieldLabel>
-                      <FieldDescription>
-                        Glide windows and zone previews smoothly
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-smooth-snap"
-                      size="sm"
-                      checked={state.general.animateWindowSnap ?? true}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ animateWindowSnap: checked })
-                      }
-                    />
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor="pref-win-arrow">
-                        Win + Arrow zone move
-                      </FieldLabel>
-                      <FieldDescription>
-                        Move the focused window across Latch zones
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-win-arrow"
-                      size="sm"
-                      checked={state.general.winArrowSnap ?? true}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ winArrowSnap: checked })
-                      }
-                    />
-                  </Field>
-
-                  <Separator />
-
-                  <Field orientation="horizontal">
-                    <FieldLabel>Zone gap</FieldLabel>
-                    <ToggleGroup
-                      variant="outline"
-                      size="sm"
-                      spacing={0}
-                      value={[String(state.general.zoneGapPx)]}
-                      onValueChange={(vals) => {
-                        if (vals[0] !== undefined) {
-                          handleUpdateGeneral({ zoneGapPx: Number(vals[0]) })
-                        }
-                      }}
-                    >
-                      <ToggleGroupItem value="0" className="px-2.5 text-xs">
-                        0px
-                      </ToggleGroupItem>
-                      <ToggleGroupItem value="6" className="px-2.5 text-xs">
-                        6px
-                      </ToggleGroupItem>
-                      <ToggleGroupItem value="12" className="px-2.5 text-xs">
-                        12px
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <FieldLabel>Appearance</FieldLabel>
-                    <ToggleGroup
-                      variant="outline"
-                      size="sm"
-                      spacing={0}
-                      value={[theme]}
-                      onValueChange={(vals) => {
-                        const next = vals[0] as Theme | undefined
-                        if (
-                          next === "system" ||
-                          next === "light" ||
-                          next === "dark"
-                        ) {
-                          setTheme(next)
-                        }
-                      }}
-                    >
-                      <ToggleGroupItem value="system" className="px-2 text-xs">
-                        System
-                      </ToggleGroupItem>
-                      <ToggleGroupItem
-                        value="light"
-                        className="gap-1 px-2 text-xs"
-                      >
-                        <SunIcon className="size-3" />
-                        Light
-                      </ToggleGroupItem>
-                      <ToggleGroupItem
-                        value="dark"
-                        className="gap-1 px-2 text-xs"
-                      >
-                        <MoonIcon className="size-3" />
-                        Dark
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  </Field>
-
-                  <Separator />
-
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor="pref-start-windows">
-                        Start with Windows
-                      </FieldLabel>
-                      <FieldDescription>
-                        Launch quietly in tray at sign-in
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-start-windows"
-                      size="sm"
-                      checked={state.general.startWithWindows ?? false}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ startWithWindows: checked })
-                      }
-                    />
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <div className="flex items-center gap-1.5">
-                        <FieldLabel htmlFor="pref-always-admin">
-                          Always run as Admin
-                        </FieldLabel>
-                        {state.isElevated ? (
-                          <span className="rounded-full border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
-                            Active
-                          </span>
-                        ) : null}
-                      </div>
-                      <FieldDescription>
-                        Snap & force borderless on elevated games
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-always-admin"
-                      size="sm"
-                      checked={state.general.alwaysRunAsAdmin ?? false}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ alwaysRunAsAdmin: checked })
-                      }
-                    />
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor="pref-telemetry">
-                        Anonymous usage stats
-                      </FieldLabel>
-                      <FieldDescription>
-                        Zero PII — turning off deletes install ID
-                      </FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="pref-telemetry"
-                      size="sm"
-                      checked={state.telemetry.enabled}
-                      onCheckedChange={(checked) =>
-                        handleUpdateGeneral({ telemetryEnabled: checked })
-                      }
-                    />
-                  </Field>
-                </FieldGroup>
-              </PopoverContent>
-            </Popover>
-
-            <DropdownMenu
-              open={helpOpen}
-              onOpenChange={(nextOpen) => {
-                if (nextOpen) clearPresetPreview()
-                setHelpOpen(nextOpen)
-              }}
-            >
-              <Tooltip open={helpOpen ? false : undefined}>
-                <TooltipTrigger
-                  render={
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Help"
-                          className="relative size-7 text-muted-foreground hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
-                        />
-                      }
-                    />
-                  }
-                >
-                  <CircleHelpIcon className="size-3.5" />
-                  {updateMode !== "none" ? (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-primary ring-2 ring-card"
-                    />
-                  ) : null}
-                </TooltipTrigger>
-                <TooltipContent side="bottom">Help</TooltipContent>
-              </Tooltip>
-
-              <DropdownMenuContent align="start" className="min-w-52">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="About Latch"
                     onClick={() => {
                       clearPresetPreview()
                       setAboutOpen(true)
                     }}
-                  >
-                    <InfoIcon />
-                    <span className="flex-1">About Latch</span>
-                    {updateTargetVersion ? (
-                      <span className="rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[10px] font-semibold text-primary">
-                        v{updateTargetVersion}
-                      </span>
-                    ) : null}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => sendCommand({ type: "openConfigFolder" })}
-                  >
-                    <FolderOpenIcon />
-                    Open config folder
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    onClick={() =>
-                      sendCommand({
-                        type: "openSupportLink",
-                        target: "supportGuide",
-                      })
-                    }
-                  >
-                    <LifeBuoyIcon />
-                    Support guide
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() =>
-                      sendCommand({
-                        type: "openSupportLink",
-                        target: "bugReport",
-                      })
-                    }
-                  >
-                    <BugIcon />
-                    Report a bug…
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() =>
-                      sendCommand({
-                        type: "openSupportLink",
-                        target: "featureRequest",
-                      })
-                    }
-                  >
-                    <LightbulbIcon />
-                    Request a feature…
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    onClick={() =>
-                      sendCommand({
-                        type: "openSupportLink",
-                        target: "sponsor",
-                      })
-                    }
-                  >
-                    <HeartIcon className="text-primary" />
-                    {state.general.donateLabel || "Sponsor Latch"}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                    className="relative size-7 text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <CircleHelpIcon className="size-3.5" />
+                {updateMode !== "none" ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-primary ring-2 ring-card"
+                  />
+                ) : null}
+              </TooltipTrigger>
+              <TooltipContent side="bottom">About Latch</TooltipContent>
+            </Tooltip>
 
             {updateMode !== "none" && !showUpdateBanner ? (
               <TitlebarUpdatePill
@@ -1199,6 +835,10 @@ export function App() {
         </div>
       </header>
 
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {renderMainView()}
+      </main>
+
       {showUpdateBanner ? (
         <UpdateBanner
           updates={state.updates}
@@ -1206,7 +846,7 @@ export function App() {
           onRequestRestart={requestUpdateRestart}
           onOpenDetails={() => {
             clearPresetPreview()
-            setAboutOpen(true)
+            setReleaseNotesOpen(true)
           }}
           onDismiss={() => {
             if (activeUpdateKey) {
@@ -1215,10 +855,6 @@ export function App() {
           }}
         />
       ) : null}
-
-      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {renderMainView()}
-      </main>
 
       <WelcomeDialog
         open={state.general.firstRunCompleted === false}
@@ -1252,31 +888,59 @@ export function App() {
         }}
       />
 
+      <PreferencesDialog
+        open={prefsOpen}
+        onOpenChange={setPrefsOpen}
+        general={state.general}
+        telemetry={state.telemetry}
+        configPath={state.configPath}
+        isElevated={state.isElevated}
+        onUpdateGeneral={handleUpdateGeneral}
+        onOpenConfigFolder={() => sendCommand({ type: "openConfigFolder" })}
+      />
+
       <AboutDialog
         open={aboutOpen}
         onOpenChange={setAboutOpen}
         appVersion={state.appVersion}
-        configPath={state.configPath}
         isElevated={state.isElevated}
-        general={state.general}
         updates={state.updates}
         publisher={state.publisher}
-        onOpenConfigFolder={() => sendCommand({ type: "openConfigFolder" })}
-        onOpenSupportLink={(target) =>
-          sendCommand({ type: "openSupportLink", target })
+        onOpenSupportLink={(target, url) =>
+          sendCommand({ type: "openSupportLink", target, url })
         }
+        onOpenReleaseNotes={() => {
+          setAboutOpen(false)
+          setReleaseNotesOpen(true)
+        }}
         onCheckForUpdates={() => sendCommand({ type: "checkForUpdates" })}
         onApplyPendingUpdate={() =>
           sendCommand({ type: "applyPendingUpdate" })
         }
         onRequestRestart={requestUpdateRestart}
-        onSaveUpdateSettings={(githubRepoUrl, checkOnStartup) =>
+        onSaveUpdateSettings={(checkOnStartup) => {
+          setState((prev) => ({
+            ...prev,
+            updates: { ...prev.updates, checkOnStartup },
+          }))
           sendCommand({
             type: "saveUpdateSettings",
-            githubRepoUrl,
             checkOnStartup,
           })
+        }}
+      />
+
+      <ReleaseNotesDialog
+        open={releaseNotesOpen}
+        onOpenChange={setReleaseNotesOpen}
+        updates={state.updates}
+        onOpenSupportLink={(target, url) =>
+          sendCommand({ type: "openSupportLink", target, url })
         }
+        onApplyPendingUpdate={() =>
+          sendCommand({ type: "applyPendingUpdate" })
+        }
+        onRequestRestart={requestUpdateRestart}
       />
 
       <UpdateRestartDialog

@@ -1,4 +1,7 @@
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Reflection;
+using System.Text.Json;
 using Latch.Core.Config;
 using Velopack;
 using Velopack.Sources;
@@ -9,10 +12,14 @@ public sealed record UpdateStageResult(bool Staged, string? ReadyVersion, string
 
 public sealed class LatchUpdateService
 {
+    private static readonly HttpClient GitHubHttp = CreateGitHubHttpClient();
+
     private readonly ConfigService _config;
     private readonly object _gate = new();
     private UpdateInfo? _pendingUpdate;
     private VelopackAsset? _stagedAsset;
+    private string? _githubReleaseNotes;
+    private string? _githubReleaseNotesVersion;
     private bool _checkInProgress;
     private bool _downloadInProgress;
     private int? _downloadProgress;
@@ -23,13 +30,6 @@ public sealed class LatchUpdateService
     {
         _config = config;
     }
-
-    public string DefaultGitHubRepoUrl => UpdateBuildDefaults.GitHubRepoUrl;
-
-    public string EffectiveGitHubRepoUrl =>
-        string.IsNullOrWhiteSpace(_config.LoadOrCreateDefault().Updates?.GitHubRepoUrl)
-            ? DefaultGitHubRepoUrl
-            : _config.LoadOrCreateDefault().Updates!.GitHubRepoUrl!.Trim();
 
     public bool CheckOnStartup => _config.LoadOrCreateDefault().Updates?.CheckOnStartup ?? false;
 
@@ -132,44 +132,17 @@ public sealed class LatchUpdateService
         {
             lock (_gate)
             {
-                var notes = _stagedAsset?.NotesMarkdown
-                            ?? _pendingUpdate?.TargetFullRelease.NotesMarkdown;
+                var notes = !string.IsNullOrWhiteSpace(_githubReleaseNotes)
+                    ? _githubReleaseNotes
+                    : (_stagedAsset?.NotesMarkdown
+                       ?? _pendingUpdate?.TargetFullRelease.NotesMarkdown);
                 return string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
             }
         }
     }
 
-    public static bool IsValidGitHubRepoUrl(string? url)
+    public UpdateManager CreateManager()
     {
-        if (string.IsNullOrWhiteSpace(url)
-            || url.Contains("YOUR_GITHUB_USER", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
-        {
-            return false;
-        }
-
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return segments.Length >= 2;
-    }
-
-    public UpdateManager? TryCreateManager()
-    {
-        var repoUrl = EffectiveGitHubRepoUrl;
-        if (!IsValidGitHubRepoUrl(repoUrl))
-        {
-            return null;
-        }
-
         // Release/public builds: no token (GitHub public Releases).
         // Debug only: optional LATCH_GITHUB_TOKEN for private pre-release testing.
         string? token = null;
@@ -177,7 +150,7 @@ public sealed class LatchUpdateService
         token = ReadDebugGitHubToken();
 #endif
         IUpdateSource source = new GithubSource(
-            repoUrl,
+            LatchSupportLinks.RepoUrl,
             accessToken: token,
             prerelease: ShouldIncludePrereleaseUpdates());
         return new UpdateManager(source);
@@ -201,8 +174,8 @@ public sealed class LatchUpdateService
 
         try
         {
-            var mgr = TryCreateManager();
-            if (mgr is null || !mgr.IsInstalled)
+            var mgr = CreateManager();
+            if (!mgr.IsInstalled)
             {
                 return;
             }
@@ -227,12 +200,7 @@ public sealed class LatchUpdateService
 
     public async Task<string> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
     {
-        var mgr = TryCreateManager();
-        if (mgr is null)
-        {
-            return "Set your GitHub repo URL in About → Updates (or rebuild with LatchGitHubRepoUrl).";
-        }
-
+        var mgr = CreateManager();
         if (!mgr.IsInstalled)
         {
             return "Install Latch with the Velopack setup exe to enable in-app updates.";
@@ -253,6 +221,16 @@ public sealed class LatchUpdateService
         {
             var update = await mgr.CheckForUpdatesAsync().ConfigureAwait(false);
             var localPending = mgr.UpdatePendingRestart;
+            var notesTargetVersion = update?.TargetFullRelease.Version.ToString()
+                                     ?? localPending?.Version.ToString();
+            string? fetchedNotes = null;
+            if (!string.IsNullOrWhiteSpace(notesTargetVersion))
+            {
+                fetchedNotes = await TryFetchGitHubReleaseNotesAsync(
+                        notesTargetVersion,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             lock (_gate)
             {
@@ -262,16 +240,35 @@ public sealed class LatchUpdateService
                     if (localPending is not null)
                     {
                         _stagedAsset = localPending;
+                        if (fetchedNotes is not null)
+                        {
+                            _githubReleaseNotes = fetchedNotes;
+                            _githubReleaseNotesVersion = localPending.Version.ToString();
+                        }
+
                         _lastCheckMessage = $"Latch v{localPending.Version} is installed — restart to finish updating.";
                         return _lastCheckMessage;
                     }
 
                     _stagedAsset = null;
+                    _githubReleaseNotes = null;
+                    _githubReleaseNotesVersion = null;
                     _lastCheckMessage = "You're on the latest release.";
                     return _lastCheckMessage;
                 }
 
                 var targetVersion = update.TargetFullRelease.Version;
+                if (fetchedNotes is not null)
+                {
+                    _githubReleaseNotes = fetchedNotes;
+                    _githubReleaseNotesVersion = targetVersion.ToString();
+                }
+                else if (!string.Equals(_githubReleaseNotesVersion, targetVersion.ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    _githubReleaseNotes = null;
+                    _githubReleaseNotesVersion = null;
+                }
+
                 if (localPending is not null && localPending.Version == targetVersion)
                 {
                     _stagedAsset = localPending;
@@ -340,8 +337,8 @@ public sealed class LatchUpdateService
             return new UpdateStageResult(false, null, "No pending update — check for updates first.");
         }
 
-        var mgr = TryCreateManager();
-        if (mgr is null || !mgr.IsInstalled)
+        var mgr = CreateManager();
+        if (!mgr.IsInstalled)
         {
             return new UpdateStageResult(false, null, "Updates are only available for Velopack-installed builds.");
         }
@@ -411,8 +408,8 @@ public sealed class LatchUpdateService
     public bool TryScheduleRestartToApplyUpdate(out string errorMessage)
     {
         errorMessage = "";
-        var mgr = TryCreateManager();
-        if (mgr is null || !mgr.IsInstalled)
+        var mgr = CreateManager();
+        if (!mgr.IsInstalled)
         {
             errorMessage = "Updates are only available for Velopack-installed builds.";
             return false;
@@ -451,13 +448,116 @@ public sealed class LatchUpdateService
         }
     }
 
-    public void UpdateSettings(string? gitHubRepoUrl, bool checkOnStartup)
+    public async Task EnsureReleaseNotesAsync(CancellationToken cancellationToken = default)
+    {
+        string? version;
+        lock (_gate)
+        {
+            version = _stagedAsset?.Version.ToString()
+                      ?? _pendingUpdate?.TargetFullRelease.Version.ToString();
+            if (string.IsNullOrWhiteSpace(version)
+                || (string.Equals(_githubReleaseNotesVersion, version, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(_githubReleaseNotes)))
+            {
+                return;
+            }
+        }
+
+        var fetched = await TryFetchGitHubReleaseNotesAsync(version, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(fetched))
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            var currentVersion = _stagedAsset?.Version.ToString()
+                                 ?? _pendingUpdate?.TargetFullRelease.Version.ToString();
+            if (string.Equals(currentVersion, version, StringComparison.OrdinalIgnoreCase))
+            {
+                _githubReleaseNotes = fetched;
+                _githubReleaseNotesVersion = version;
+            }
+        }
+    }
+
+    public void UpdateSettings(bool checkOnStartup)
     {
         _config.UpdateSettings(s =>
         {
-            s.GitHubRepoUrl = string.IsNullOrWhiteSpace(gitHubRepoUrl) ? null : gitHubRepoUrl.Trim();
             s.CheckOnStartup = checkOnStartup;
         });
+    }
+
+    private static HttpClient CreateGitHubHttpClient()
+    {
+        var client = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(8),
+        };
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Latch", "1.0"));
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        client.DefaultRequestHeaders.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
+        return client;
+    }
+
+    private static async Task<string?> TryFetchGitHubReleaseNotesAsync(
+        string version,
+        CancellationToken cancellationToken)
+    {
+        var trimmed = version.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+
+        string? token = null;
+#if DEBUG
+        token = ReadDebugGitHubToken();
+#endif
+        var vTag = trimmed.StartsWith('v') ? trimmed : $"v{trimmed}";
+        var candidateTags = string.Equals(vTag, trimmed, StringComparison.Ordinal)
+            ? new[] { vTag }
+            : new[] { vTag, trimmed };
+
+        foreach (var tag in candidateTags)
+        {
+            try
+            {
+                var url = $"https://api.github.com/repos/MattrAus/latch/releases/tags/{Uri.EscapeDataString(tag)}";
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                if (!string.IsNullOrEmpty(token))
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                }
+
+                using var resp = await GitHubHttp.SendAsync(req, cancellationToken).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    continue;
+                }
+
+                await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (doc.RootElement.TryGetProperty("body", out var bodyEl)
+                    && bodyEl.ValueKind == JsonValueKind.String)
+                {
+                    var body = bodyEl.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        return body;
+                    }
+                }
+
+                return null;
+            }
+            catch
+            {
+                // Best-effort release notes enrichment; never fail update checks.
+            }
+        }
+
+        return null;
     }
 
 #if DEBUG
@@ -492,21 +592,5 @@ public sealed class LatchUpdateService
         }
 
         return assembly.GetName().Version?.Major == 0;
-    }
-}
-
-internal static class UpdateBuildDefaults
-{
-    internal static string GitHubRepoUrl => ReadMetadata("LatchGitHubRepo")
-                                            ?? "https://github.com/MattrAus/latch";
-
-    internal static string PackId => ReadMetadata("VelopackPackId") ?? "Latch";
-
-    private static string? ReadMetadata(string key)
-    {
-        var assembly = typeof(UpdateBuildDefaults).Assembly;
-        return assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => string.Equals(a.Key, key, StringComparison.Ordinal))
-            ?.Value;
     }
 }

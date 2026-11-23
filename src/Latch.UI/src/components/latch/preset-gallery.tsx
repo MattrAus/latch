@@ -229,14 +229,6 @@ export function PresetGallery({
           height: (z.height / safeH) * 100,
         })),
       })
-    } else if (combined.length > 9) {
-      const activeIdx = combined.findIndex(
-        (p) => p.name.trim().toLowerCase() === normalizedActive
-      )
-      if (activeIdx >= 9) {
-        const [activeItem] = combined.splice(activeIdx, 1)
-        combined.unshift(activeItem)
-      }
     }
 
     return combined
@@ -503,7 +495,7 @@ export function PresetGallery({
                     <div className="relative size-full">
                       {preset.boxes.map((box, idx) => {
                         const showZoneNum =
-                          box.width >= 18 && box.height >= 36
+                          box.width >= 18 && box.height >= 28
                         return (
                           <div
                             key={idx}

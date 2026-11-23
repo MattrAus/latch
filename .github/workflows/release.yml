@@ -3,7 +3,7 @@
 # GitHub Release is marked pre-release when major is 0 or the tag contains alpha/beta/rc (vpk --pre).
 #
 # Optional repository variables (Settings → Secrets and variables → Actions → Variables):
-#   LATCH_GITHUB_REPO_URL  — baked into the client if you set LatchGitHubRepoUrl at publish time
+#   LATCH_TELEMETRY_URL  — overrides default telemetry ingest endpoint at publish time
 #
 # GITHUB_TOKEN uploads release assets in this workflow. Public clients update with no PAT.
 # Maintainers can test private feeds only in Debug builds via LATCH_GITHUB_TOKEN (see docs/INSTALL.md).
@@ -96,20 +96,15 @@ jobs:
         shell: pwsh
         env:
           LATCH_VERSION: ${{ steps.version.outputs.version }}
-          DEFAULT_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
-          LATCH_REPO: ${{ vars.LATCH_GITHUB_REPO_URL }}
           LATCH_TELEMETRY: ${{ vars.LATCH_TELEMETRY_URL }}
         run: |
           $version = $env:LATCH_VERSION
-          $repoMeta = $env:DEFAULT_REPO_URL
-          if ($env:LATCH_REPO) { $repoMeta = $env:LATCH_REPO }
           $publishArgs = @(
             'publish', 'src/Latch.App/Latch.App.csproj',
             '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
             '-o', 'publish',
             "-p:Version=$version",
-            "-p:InformationalVersion=$version",
-            "-p:LatchGitHubRepoUrl=$repoMeta"
+            "-p:InformationalVersion=$version"
           )
           if ($env:LATCH_TELEMETRY) {
             $publishArgs += "-p:LatchTelemetryUrl=$env:LATCH_TELEMETRY"
@@ -138,12 +133,41 @@ jobs:
           }
           & vpk @downloadArgs
 
+      - name: Prepare release notes
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          LATCH_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          .\build\get-release-notes.ps1 -Version $env:LATCH_VERSION -OutputPath ".tmp-curated-notes.md" | Out-Null
+          $autoBody = ""
+          try {
+            $notesJson = gh api -X POST "repos/$env:GH_REPO/releases/generate-notes" `
+              -f tag_name="$env:RELEASE_TAG" `
+              -f target_commitish="$env:TARGET_SHA" | ConvertFrom-Json
+            if ($notesJson.body) { $autoBody = "$($notesJson.body)".Trim() }
+          } catch {
+            Write-Warning "Could not auto-generate GitHub release notes: $_"
+          }
+          if (Test-Path ".tmp-curated-notes.md") {
+            $curated = (Get-Content ".tmp-curated-notes.md" -Raw -Encoding UTF8).Trim()
+            $changelogLine = ($autoBody -split "`r?`n" | Where-Object { $_ -match '^\*\*Full Changelog\*\*:' } | Select-Object -Last 1)
+            $finalNotes = if ($changelogLine) { "$curated`n`n---`n`n$changelogLine" } else { $curated }
+            [System.IO.File]::WriteAllText(".tmp-release-notes.md", $finalNotes + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          } elseif ($autoBody) {
+            [System.IO.File]::WriteAllText(".tmp-release-notes.md", $autoBody + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          }
+          $global:LASTEXITCODE = 0
+
       - name: Pack Velopack installer
         shell: pwsh
         env:
           LATCH_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          .\build\get-release-notes.ps1 -Version $env:LATCH_VERSION -OutputPath ".tmp-release-notes.md" | Out-Null
           $packArgs = @(
             'pack',
             '-u', $env:VELOPACK_PACK_ID,
@@ -194,20 +218,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          TARGET_SHA: ${{ github.sha }}
         run: |
-          $notesJson = gh api -X POST "repos/$env:GH_REPO/releases/generate-notes" `
-            -f tag_name="$env:RELEASE_TAG" `
-            -f target_commitish="$env:TARGET_SHA" | ConvertFrom-Json
-          $autoBody = if ($notesJson.body) { "$($notesJson.body)".Trim() } else { "" }
           if (Test-Path ".tmp-release-notes.md") {
-            $curated = (Get-Content ".tmp-release-notes.md" -Raw -Encoding UTF8).Trim()
-            $changelogLine = ($autoBody -split "`r?`n" | Where-Object { $_ -match '^\*\*Full Changelog\*\*:' } | Select-Object -Last 1)
-            $finalNotes = if ($changelogLine) { "$curated`n`n---`n`n$changelogLine" } else { $curated }
-            [System.IO.File]::WriteAllText(".tmp-final-notes.md", $finalNotes + "`n", (New-Object System.Text.UTF8Encoding($false)))
-            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes-file ".tmp-final-notes.md"
-          } elseif ($autoBody) {
-            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes "$autoBody"
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes-file ".tmp-release-notes.md"
           }
           gh release delete-asset "$env:RELEASE_TAG" RELEASES --repo "$env:GH_REPO" --yes 2>$null
           $global:LASTEXITCODE = 0

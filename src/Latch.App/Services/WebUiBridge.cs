@@ -318,8 +318,6 @@ public sealed class WebUiBridge
                     animateWindowSnap = general.AnimateWindowSnap,
                     winArrowSnap = general.WinArrowSnap,
                     zoneGapPx = general.ZoneGapPx,
-                    donateUrl = LatchSupportLinks.ResolveSponsorUrl(general),
-                    donateLabel = LatchSupportLinks.ResolveSponsorLabel(general),
                 },
                 telemetry = new
                 {
@@ -353,8 +351,6 @@ public sealed class WebUiBridge
                 configPath = _services.Config.ConfigPath,
                 updates = new
                 {
-                    defaultRepoUrl = _services.Updates.DefaultGitHubRepoUrl,
-                    repoUrl = _services.Updates.EffectiveGitHubRepoUrl,
                     checkOnStartup = _services.Updates.CheckOnStartup,
                     checkInProgress = _services.Updates.CheckInProgress,
                     downloadInProgress = _services.Updates.DownloadInProgress,
@@ -1039,27 +1035,28 @@ public sealed class WebUiBridge
 
                 case "openDonate":
                 {
-                    var url = LatchSupportLinks.ResolveSponsorUrl(_services.Config.General);
-                    if (IsValidHttpsUrl(url))
-                    {
-                        OpenWithExplorerShell(url);
-                    }
-
+                    OpenWithExplorerShell(LatchSupportLinks.SponsorUrl);
                     break;
                 }
 
                 case "openSupportLink":
                 {
                     var target = GetString(root, "target");
+                    var customUrl = GetString(root, "url");
+                    var activeUpdateVer = _services.Updates.ReadyToRestartVersion
+                                          ?? _services.Updates.PendingVersion;
                     var url = target switch
                     {
-                        "sponsor" => LatchSupportLinks.ResolveSponsorUrl(_services.Config.General),
+                        "sponsor" => LatchSupportLinks.SponsorUrl,
                         "bugReport" => LatchSupportLinks.BuildBugReportUrl(
-                            _services.Updates,
                             _services.Monitors,
                             ResolveAppVersion()),
-                        "featureRequest" => LatchSupportLinks.BuildFeatureRequestUrl(_services.Updates),
-                        "supportGuide" => LatchSupportLinks.BuildSupportGuideUrl(_services.Updates),
+                        "featureRequest" => LatchSupportLinks.FeatureRequestUrl,
+                        "supportGuide" => LatchSupportLinks.SupportGuideUrl,
+                        "license" => LatchSupportLinks.LicenseUrl,
+                        "privacy" => LatchSupportLinks.PrivacyUrl,
+                        "releasePage" => LatchSupportLinks.BuildReleaseTagUrl(activeUpdateVer),
+                        "repoUrl" when LatchSupportLinks.IsAllowedRepoHttpsUrl(customUrl) => customUrl,
                         _ => null,
                     };
                     if (IsValidHttpsUrl(url))
@@ -1110,16 +1107,8 @@ public sealed class WebUiBridge
 
                 case "saveUpdateSettings":
                 {
-                    var repoUrl = GetString(root, "githubRepoUrl")?.Trim();
                     var checkOnStartup = root.TryGetProperty("checkOnStartup", out var cos) && cos.GetBoolean();
-                    if (!string.IsNullOrEmpty(repoUrl) && !LatchUpdateService.IsValidGitHubRepoUrl(repoUrl))
-                    {
-                        PushToast("error", "Repo URL must be https://github.com/owner/repo");
-                        break;
-                    }
-
-                    _services.Updates.UpdateSettings(repoUrl, checkOnStartup);
-                    SetStatus("Update settings saved.", "success");
+                    _services.Updates.UpdateSettings(checkOnStartup);
                     PushState();
                     break;
                 }

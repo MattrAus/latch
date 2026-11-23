@@ -27,9 +27,6 @@ public sealed class LatchConfig
 
 public sealed class UpdatesSettingsDto
 {
-    /// <summary>https://github.com/owner/repo — leave empty to use the build-time default.</summary>
-    public string? GitHubRepoUrl { get; set; }
-
     /// <summary>When true, check GitHub Releases shortly after startup (installed builds only).</summary>
     public bool CheckOnStartup { get; set; }
 }
@@ -80,11 +77,6 @@ public sealed class GeneralSettingsDto
 
     /// <summary>Gap in physical pixels around snapped windows (0 = edge-to-edge).</summary>
     public int ZoneGapPx { get; set; } = 0;
-
-    /// <summary>Opens in the browser when the user clicks Donate. Leave empty to hide the button.</summary>
-    public string? DonateUrl { get; set; }
-
-    public string DonateLabel { get; set; } = "Support Latch";
 }
 
 public sealed class AppLayoutRuleDto

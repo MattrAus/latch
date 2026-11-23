@@ -214,10 +214,19 @@ public sealed class WindowsThemeService : IDisposable
             return;
         }
 
-        resources["AccentBrush"] = new SolidColorBrush(AccentButtonColor);
-        resources["AccentBrightBrush"] = new SolidColorBrush(AccentLightColor);
-        resources["AccentSoftBrush"] = new SolidColorBrush(WithAlpha(AccentDarkColor, 180));
-        resources["AccentForegroundBrush"] = new SolidColorBrush(AccentForegroundColor);
+        var accentBrush = new SolidColorBrush(AccentButtonColor);
+        accentBrush.Freeze();
+        var accentBrightBrush = new SolidColorBrush(AccentLightColor);
+        accentBrightBrush.Freeze();
+        var accentSoftBrush = new SolidColorBrush(WithAlpha(AccentDarkColor, 180));
+        accentSoftBrush.Freeze();
+        var accentFgBrush = new SolidColorBrush(AccentForegroundColor);
+        accentFgBrush.Freeze();
+
+        resources["AccentBrush"] = accentBrush;
+        resources["AccentBrightBrush"] = accentBrightBrush;
+        resources["AccentSoftBrush"] = accentSoftBrush;
+        resources["AccentForegroundBrush"] = accentFgBrush;
     }
 
     private static bool ReadWindowsIsDarkTheme()

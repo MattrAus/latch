@@ -1,7 +1,9 @@
 using System.IO;
 using Latch.Core.Config;
 using Latch.Core.Layout;
+using Latch.Core.Presets;
 using Latch.Core.Recipes;
+using Latch.Core.Regions;
 
 namespace Latch.App.Services;
 
@@ -106,8 +108,6 @@ public sealed class ConfigService
                     AnimateWindowSnap = true,
                     WinArrowSnap = true,
                     ZoneGapPx = 0,
-                    DonateUrl = LatchSupportLinks.DefaultSponsorUrl,
-                    DonateLabel = "Sponsor Latch",
                 },
                 AppRules =
                 [
@@ -258,10 +258,24 @@ public sealed class ConfigService
         foreach (var preset in config.CustomPresets)
         {
             var layout = preset.ToLayout();
-            if (!string.IsNullOrWhiteSpace(layout.Name))
+            if (string.IsNullOrWhiteSpace(layout.Name))
             {
-                layouts.AddOrReplacePreset(layout);
+                continue;
             }
+
+            // If a saved custom preset now collides with a newly added built-in name,
+            // keep the custom geometry under a unique "(Custom)" name instead of
+            // overwriting the built-in preset.
+            if (IsBuiltinName(layout.Name))
+            {
+                layout = new RegionLayout
+                {
+                    Name = layouts.NextUniquePresetName($"{layout.Name} (Custom)"),
+                    Splits = layout.Splits,
+                };
+            }
+
+            layouts.AddOrReplacePreset(layout);
         }
 
         foreach (var (key, dto) in config.ActiveLayouts)
@@ -321,7 +335,6 @@ public sealed class ConfigService
     }
 
     public static bool IsBuiltinName(string name) =>
-        name is "Two-way vertical" or "Two-way horizontal" or "Quarters" or "Ultra-wide three-way"
-            or "Two on the left" or "Two on the right" or "2 x 1 x 1"
-            || name.EndsWith("-column", StringComparison.OrdinalIgnoreCase);
+        BuiltinPresets.IsBuiltinName(name)
+        || name.EndsWith("-column", StringComparison.OrdinalIgnoreCase);
 }

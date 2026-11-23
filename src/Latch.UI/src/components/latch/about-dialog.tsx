@@ -1,16 +1,13 @@
-import { useState } from "react"
 import {
   ArrowUpCircleIcon,
   BugIcon,
   CheckCircle2Icon,
   DownloadIcon,
-  FolderOpenIcon,
   HeartIcon,
   LifeBuoyIcon,
   LightbulbIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
-  ShieldCheckIcon,
 } from "lucide-react"
 import {
   formatUpdateBytes,
@@ -25,17 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import type {
-  GeneralDto,
   PublisherDto,
   SupportLinkTarget,
   UpdatesDto,
@@ -45,54 +35,31 @@ interface AboutDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   appVersion: string
-  configPath: string
   isElevated: boolean
-  general: GeneralDto
   updates: UpdatesDto
   publisher: PublisherDto
-  onOpenConfigFolder: () => void
-  onOpenSupportLink: (target: SupportLinkTarget) => void
+  onOpenSupportLink: (target: SupportLinkTarget, url?: string) => void
+  onOpenReleaseNotes: () => void
   onCheckForUpdates: () => void
   onApplyPendingUpdate: () => void
   onRequestRestart: (version: string) => void
-  onSaveUpdateSettings: (githubRepoUrl: string, checkOnStartup: boolean) => void
+  onSaveUpdateSettings: (checkOnStartup: boolean) => void
 }
 
 export function AboutDialog({
   open,
   onOpenChange,
   appVersion,
-  configPath,
   isElevated,
-  general,
   updates,
   publisher,
-  onOpenConfigFolder,
   onOpenSupportLink,
+  onOpenReleaseNotes,
   onCheckForUpdates,
   onApplyPendingUpdate,
   onRequestRestart,
   onSaveUpdateSettings,
 }: AboutDialogProps) {
-  const [repoDraft, setRepoDraft] = useState(updates.repoUrl)
-  const [checkOnStartupDraft, setCheckOnStartupDraft] = useState(
-    updates.checkOnStartup
-  )
-
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
-      setRepoDraft(updates.repoUrl)
-      setCheckOnStartupDraft(updates.checkOnStartup)
-    }
-    onOpenChange(nextOpen)
-  }
-
-  const configFolderHint = configPath.includes("\\")
-    ? configPath.replace(/\\[^\\]+$/, "")
-    : configPath
-
-  const repoPlaceholder = updates.defaultRepoUrl
-
   const versionCore = appVersion.split("+")[0] ?? appVersion
   const isPreRelease =
     /^0\./.test(versionCore) ||
@@ -111,7 +78,7 @@ export function AboutDialog({
     .startsWith("you're on the latest")
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" showCloseButton>
         <DialogHeader>
           <div className="flex items-center gap-3">
@@ -145,26 +112,6 @@ export function AboutDialog({
         </DialogHeader>
 
         <DialogBody className="space-y-3.5 text-xs">
-          <section className="space-y-1.5 rounded-md border bg-muted/20 p-3">
-            <div className="flex items-center gap-1.5 font-medium text-foreground">
-              <ShieldCheckIcon className="size-3.5 text-primary" />
-              Anti-cheat friendly
-            </div>
-            <p className="leading-relaxed text-muted-foreground">
-              Uses standard out-of-process Win32 window placement APIs with zero
-              DLL injection. See{" "}
-              <a
-                className="text-primary underline-offset-2 hover:underline"
-                href="https://github.com/MattrAus/latch/blob/main/docs/PRIVACY.md"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Privacy
-              </a>
-              .
-            </p>
-          </section>
-
           <section className="space-y-2.5 rounded-md border bg-muted/20 p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-medium text-foreground">
@@ -226,12 +173,19 @@ export function AboutDialog({
                       </div>
                       <p className="text-[11px] leading-snug text-muted-foreground">
                         {updateMode === "ready"
-                          ? "Staged locally — restart Latch whenever you're ready."
+                          ? "Staged locally — restart whenever you're ready."
                           : updateMode === "downloading"
                             ? downloadProgress >= 100
                               ? "Staging update package…"
                               : "Downloading in the background…"
-                            : "Installs in-app and asks before restarting."}
+                            : "Installs in-app and asks before restarting."}{" "}
+                        <button
+                          type="button"
+                          onClick={onOpenReleaseNotes}
+                          className="font-medium text-primary underline-offset-2 hover:underline"
+                        >
+                          Release notes
+                        </button>
                       </p>
                     </div>
                   </div>
@@ -270,12 +224,6 @@ export function AboutDialog({
                     />
                   </div>
                 ) : null}
-
-                {updates.releaseNotes ? (
-                  <div className="max-h-24 overflow-y-auto rounded border border-border/70 bg-background/55 px-2.5 py-1.5 text-[11px] leading-relaxed whitespace-pre-line text-muted-foreground">
-                    {updates.releaseNotes}
-                  </div>
-                ) : null}
               </div>
             ) : updates.lastCheckMessage ? (
               <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -286,77 +234,31 @@ export function AboutDialog({
               </div>
             ) : (
               <p className="text-muted-foreground">
-                Installed via Setup checks public GitHub Releases for new
-                Velopack packages.
+                Checks official GitHub Releases for new Velopack updates.
               </p>
             )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="update-repo" className="text-[11px]">
-                GitHub repo
-              </Label>
-              <InputGroup className="h-7">
-                <InputGroupInput
-                  id="update-repo"
-                  placeholder={repoPlaceholder}
-                  value={repoDraft}
-                  onChange={(e) => setRepoDraft(e.target.value)}
-                />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    variant="secondary"
-                    onClick={() =>
-                      onSaveUpdateSettings(
-                        repoDraft.trim(),
-                        checkOnStartupDraft
-                      )
-                    }
-                  >
-                    Save
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-            </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 pt-0.5">
               <Label htmlFor="update-startup" className="text-[11px]">
-                Check on startup
+                Check for updates on startup
               </Label>
               <Switch
                 id="update-startup"
-                checked={checkOnStartupDraft}
-                onCheckedChange={(checked) => {
-                  setCheckOnStartupDraft(checked)
-                  onSaveUpdateSettings(repoDraft.trim(), checked)
-                }}
+                size="sm"
+                checked={updates.checkOnStartup}
+                onCheckedChange={(checked) => onSaveUpdateSettings(checked)}
               />
             </div>
-          </section>
-
-          <section className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                <FolderOpenIcon className="size-3.5 text-muted-foreground" />
-                Configuration
-              </div>
-              <Button variant="outline" size="xs" onClick={onOpenConfigFolder}>
-                Open folder
-              </Button>
-            </div>
-            <p
-              className="truncate font-mono text-[11px] text-muted-foreground"
-              title={configPath}
-            >
-              {configFolderHint || configPath}
-            </p>
           </section>
 
           <Separator />
 
           <section className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="grid grid-cols-3 gap-2">
               <Button
                 variant="outline"
                 size="xs"
+                className="h-7 w-full"
                 onClick={() => onOpenSupportLink("supportGuide")}
               >
                 <LifeBuoyIcon data-icon="inline-start" />
@@ -365,6 +267,7 @@ export function AboutDialog({
               <Button
                 variant="outline"
                 size="xs"
+                className="h-7 w-full"
                 onClick={() => onOpenSupportLink("bugReport")}
               >
                 <BugIcon data-icon="inline-start" />
@@ -373,6 +276,7 @@ export function AboutDialog({
               <Button
                 variant="outline"
                 size="xs"
+                className="h-7 w-full"
                 onClick={() => onOpenSupportLink("featureRequest")}
               >
                 <LightbulbIcon data-icon="inline-start" />
@@ -384,7 +288,7 @@ export function AboutDialog({
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-1.5 font-medium text-foreground">
                   <HeartIcon className="size-3.5 text-primary" />
-                  {general.donateLabel || "Sponsor Latch"}
+                  Support Latch
                 </div>
                 <p className="text-[11px] leading-snug text-muted-foreground">
                   Free &amp; open-source MIT software. Support ongoing builds on
@@ -405,14 +309,21 @@ export function AboutDialog({
 
         <footer className="-mx-6 -mb-6 shrink-0 border-t bg-muted/25 px-6 py-2.5 text-center text-[11px] text-muted-foreground">
           {publisher.copyright} ·{" "}
-          <a
+          <button
+            type="button"
+            onClick={() => onOpenSupportLink("license")}
             className="underline-offset-2 hover:text-foreground hover:underline"
-            href="https://github.com/MattrAus/latch/blob/main/LICENSE"
-            target="_blank"
-            rel="noreferrer"
           >
             MIT License
-          </a>
+          </button>{" "}
+          ·{" "}
+          <button
+            type="button"
+            onClick={() => onOpenSupportLink("privacy")}
+            className="underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Privacy
+          </button>
         </footer>
       </DialogContent>
     </Dialog>

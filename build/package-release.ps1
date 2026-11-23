@@ -2,7 +2,6 @@
 # Default version matches Latch.App.csproj (0.x pre-release until 1.0).
 param(
     [string] $Version = "0.1.1",
-    [string] $GitHubRepoUrl = "https://github.com/MattrAus/latch",
     [string] $TelemetryUrl = "https://latch-telemetry.mtr.gg/v1/event",
     [string] $OutputDir = "publish",
     [string] $PackId = "Latch",
@@ -31,8 +30,7 @@ $publishArgs = @(
     '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
     '-o', $OutputDir,
     "-p:Version=$Version",
-    "-p:InformationalVersion=$Version",
-    "-p:LatchGitHubRepoUrl=$GitHubRepoUrl"
+    "-p:InformationalVersion=$Version"
 )
 if ($TelemetryUrl) {
     $publishArgs += "-p:LatchTelemetryUrl=$TelemetryUrl"

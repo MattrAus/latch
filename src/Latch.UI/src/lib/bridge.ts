@@ -94,8 +94,6 @@ export interface AppRuleItemDto {
 }
 
 export interface UpdatesDto {
-  defaultRepoUrl: string
-  repoUrl: string
   checkOnStartup: boolean
   checkInProgress: boolean
   downloadInProgress: boolean
@@ -127,8 +125,6 @@ export interface GeneralDto {
   animateWindowSnap?: boolean
   winArrowSnap?: boolean
   zoneGapPx: number
-  donateUrl: string
-  donateLabel: string
 }
 
 export interface ShortcutBindingDto {
@@ -196,6 +192,10 @@ export type SupportLinkTarget =
   | "bugReport"
   | "featureRequest"
   | "supportGuide"
+  | "license"
+  | "privacy"
+  | "releasePage"
+  | "repoUrl"
 
 export type UiCommand =
   | { type: "getState" }
@@ -257,14 +257,13 @@ export type UiCommand =
       zoneGapPx: number
     }
   | { type: "openDonate" }
-  | { type: "openSupportLink"; target: SupportLinkTarget }
+  | { type: "openSupportLink"; target: SupportLinkTarget; url?: string }
   | { type: "openConfigFolder" }
   | { type: "checkForUpdates" }
   | { type: "applyPendingUpdate" }
   | { type: "confirmRestartForUpdate" }
   | {
       type: "saveUpdateSettings"
-      githubRepoUrl?: string
       checkOnStartup: boolean
     }
   | {
@@ -510,8 +509,6 @@ export const FALLBACK_STATE: AppState = {
     animateWindowSnap: true,
     winArrowSnap: true,
     zoneGapPx: 0,
-    donateUrl: "https://github.com/sponsors/MattrAus",
-    donateLabel: "Sponsor Latch",
   },
   systemTheme: {
     isDark: true,
@@ -526,8 +523,6 @@ export const FALLBACK_STATE: AppState = {
   appVersion: "0.1.0",
   configPath: "%AppData%\\Latch\\config.json",
   updates: {
-    defaultRepoUrl: "https://github.com/MattrAus/latch",
-    repoUrl: "https://github.com/MattrAus/latch",
     checkOnStartup: false,
     checkInProgress: false,
     downloadInProgress: false,

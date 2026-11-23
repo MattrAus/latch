@@ -91,4 +91,141 @@ public class RegionGeometryTests
         var inset = RegionGeometry.ApplyGap(new RegionRect(0, 0, 500, 1000), 6);
         Assert.Equal(new RegionRect(6, 6, 488, 988), inset);
     }
+
+    [Fact]
+    public void BuiltinPresets_All_HasFifteenUniqueNamedLayouts()
+    {
+        Assert.Equal(15, BuiltinPresets.All.Count);
+        var names = BuiltinPresets.All.Select(p => p.Name).ToList();
+        Assert.All(names, name => Assert.False(string.IsNullOrWhiteSpace(name)));
+        Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        foreach (var name in names)
+        {
+            Assert.True(BuiltinPresets.IsBuiltinName(name));
+            Assert.True(BuiltinPresets.IsBuiltinName(name!.ToUpperInvariant()));
+        }
+
+        Assert.False(BuiltinPresets.IsBuiltinName(null));
+        Assert.False(BuiltinPresets.IsBuiltinName(""));
+        Assert.False(BuiltinPresets.IsBuiltinName("Marvel Rivals + Discord"));
+    }
+
+    [Fact]
+    public void FocusLeft_And_FocusRight_SplitTwoThirdsOnUltrawide()
+    {
+        var ultrawide = new RegionRect(0, 0, 5120, 1440);
+
+        var left = RegionGeometry.Flatten(BuiltinPresets.FocusLeft(), ultrawide);
+        Assert.Equal(2, left.Count);
+        Assert.Equal(new RegionRect(0, 0, 3413, 1440), left[0]);
+        Assert.Equal(new RegionRect(3413, 0, 1707, 1440), left[1]);
+        AssertNoGapsOrOverlaps(left, ultrawide);
+
+        var right = RegionGeometry.Flatten(BuiltinPresets.FocusRight(), ultrawide);
+        Assert.Equal(2, right.Count);
+        Assert.Equal(new RegionRect(0, 0, 1707, 1440), right[0]);
+        Assert.Equal(new RegionRect(1707, 0, 3413, 1440), right[1]);
+        AssertNoGapsOrOverlaps(right, ultrawide);
+    }
+
+    [Fact]
+    public void ThreeColumns_AreEqualOnUltrawide()
+    {
+        var ultrawide = new RegionRect(0, 0, 5120, 1440);
+        var leaves = RegionGeometry.Flatten(BuiltinPresets.ThreeColumns(), ultrawide);
+        Assert.Equal(3, leaves.Count);
+        Assert.Equal(new RegionRect(0, 0, 1707, 1440), leaves[0]);
+        Assert.Equal(new RegionRect(1707, 0, 1706, 1440), leaves[1]);
+        Assert.Equal(new RegionRect(3413, 0, 1707, 1440), leaves[2]);
+        AssertNoGapsOrOverlaps(leaves, ultrawide);
+    }
+
+    [Fact]
+    public void ThreeRows_AreEqualOnPortrait()
+    {
+        var portrait = new RegionRect(0, 0, 1440, 2560);
+        var leaves = RegionGeometry.Flatten(BuiltinPresets.ThreeRows(), portrait);
+        Assert.Equal(3, leaves.Count);
+        Assert.Equal(new RegionRect(0, 0, 1440, 853), leaves[0]);
+        Assert.Equal(new RegionRect(0, 853, 1440, 854), leaves[1]);
+        Assert.Equal(new RegionRect(0, 1707, 1440, 853), leaves[2]);
+        AssertNoGapsOrOverlaps(leaves, portrait);
+    }
+
+    [Fact]
+    public void OneByOneByTwo_MirrorsTwoByOneByOne()
+    {
+        var ultrawide = new RegionRect(0, 0, 5120, 1440);
+        var leaves = RegionGeometry.Flatten(BuiltinPresets.OneByOneByTwo(), ultrawide);
+        Assert.Equal(3, leaves.Count);
+        Assert.Equal(new RegionRect(0, 0, 1280, 1440), leaves[0]);
+        Assert.Equal(new RegionRect(1280, 0, 1280, 1440), leaves[1]);
+        Assert.Equal(new RegionRect(2560, 0, 2560, 1440), leaves[2]);
+        AssertNoGapsOrOverlaps(leaves, ultrawide);
+    }
+
+    [Fact]
+    public void FourColumns_AreEqualOnUltrawide()
+    {
+        var ultrawide = new RegionRect(0, 0, 5120, 1440);
+        var leaves = RegionGeometry.Flatten(BuiltinPresets.FourColumns(), ultrawide);
+        Assert.Equal(4, leaves.Count);
+        Assert.All(leaves, leaf =>
+        {
+            Assert.Equal(1280, leaf.Width);
+            Assert.Equal(1440, leaf.Height);
+        });
+        Assert.Equal(new RegionRect(0, 0, 1280, 1440), leaves[0]);
+        Assert.Equal(new RegionRect(1280, 0, 1280, 1440), leaves[1]);
+        Assert.Equal(new RegionRect(2560, 0, 1280, 1440), leaves[2]);
+        Assert.Equal(new RegionRect(3840, 0, 1280, 1440), leaves[3]);
+        AssertNoGapsOrOverlaps(leaves, ultrawide);
+    }
+
+    [Fact]
+    public void CenterWithStackedSides_YieldsFiveZonesOnUltrawide()
+    {
+        var ultrawide = new RegionRect(0, 0, 5120, 1440);
+        var leaves = RegionGeometry.Flatten(BuiltinPresets.CenterWithStackedSides(), ultrawide);
+        Assert.Equal(5, leaves.Count);
+        Assert.Equal(new RegionRect(0, 0, 1280, 720), leaves[0]);
+        Assert.Equal(new RegionRect(0, 720, 1280, 720), leaves[1]);
+        Assert.Equal(new RegionRect(1280, 0, 2560, 1440), leaves[2]);
+        Assert.Equal(new RegionRect(3840, 0, 1280, 720), leaves[3]);
+        Assert.Equal(new RegionRect(3840, 720, 1280, 720), leaves[4]);
+        AssertNoGapsOrOverlaps(leaves, ultrawide);
+    }
+
+    [Fact]
+    public void SixGrid_YieldsTwoRowsOfThreeOnStandard()
+    {
+        var monitor = new RegionRect(0, 0, 2560, 1440);
+        var leaves = RegionGeometry.Flatten(BuiltinPresets.SixGrid(), monitor);
+        Assert.Equal(6, leaves.Count);
+
+        // Top row: 1, 2, 3
+        Assert.Equal(new RegionRect(0, 0, 853, 720), leaves[0]);
+        Assert.Equal(new RegionRect(853, 0, 854, 720), leaves[1]);
+        Assert.Equal(new RegionRect(1707, 0, 853, 720), leaves[2]);
+        // Bottom row: 4, 5, 6
+        Assert.Equal(new RegionRect(0, 720, 853, 720), leaves[3]);
+        Assert.Equal(new RegionRect(853, 720, 854, 720), leaves[4]);
+        Assert.Equal(new RegionRect(1707, 720, 853, 720), leaves[5]);
+        AssertNoGapsOrOverlaps(leaves, monitor);
+    }
+
+    private static void AssertNoGapsOrOverlaps(IReadOnlyList<RegionRect> leaves, RegionRect bounds)
+    {
+        var area = leaves.Sum(l => l.Width * l.Height);
+        Assert.Equal(bounds.Width * bounds.Height, area, precision: 0);
+
+        for (var i = 0; i < leaves.Count; i++)
+        {
+            Assert.True(leaves[i].X >= bounds.X);
+            Assert.True(leaves[i].Y >= bounds.Y);
+            Assert.True(leaves[i].Right <= bounds.Right + 0.01);
+            Assert.True(leaves[i].Bottom <= bounds.Bottom + 0.01);
+        }
+    }
 }
