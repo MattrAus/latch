@@ -44,6 +44,106 @@ interface MonitorStudioProps {
   layoutRibbon?: ReactNode
 }
 
+type ZoneAppRowDensity = "comfortable" | "compact" | "dense"
+
+interface ZoneAppRowFit {
+  visible: number
+  density: ZoneAppRowDensity
+}
+
+const ZONE_APP_ROW_MAX = 6
+
+const ZONE_APP_ROW_DENSITY: Record<
+  ZoneAppRowDensity,
+  {
+    row: number
+    gap: number
+    more: number
+    icon: "md" | "sm" | "xs"
+    listClass: string
+    rowClass: string
+    moreClass: string
+  }
+> = {
+  comfortable: {
+    row: 40,
+    gap: 8,
+    more: 14,
+    icon: "md",
+    listClass: "flex flex-col gap-2",
+    rowClass:
+      "flex max-w-full items-center gap-2.5 rounded-lg border border-border/80 bg-background/95 px-2.5 py-2 text-[12.5px] leading-tight text-foreground shadow-xs",
+    moreClass: "px-1 text-[10px] text-muted-foreground",
+  },
+  compact: {
+    row: 30,
+    gap: 6,
+    more: 14,
+    icon: "sm",
+    listClass: "flex flex-col gap-1.5",
+    rowClass:
+      "flex max-w-full items-center gap-2 rounded-md border border-border/80 bg-background/95 px-2 py-1.5 text-[11.5px] leading-tight text-foreground shadow-xs",
+    moreClass: "px-1 text-[10px] text-muted-foreground",
+  },
+  dense: {
+    row: 24,
+    gap: 4,
+    more: 12,
+    icon: "xs",
+    listClass: "flex flex-col gap-1",
+    rowClass:
+      "flex max-w-full items-center gap-1.5 rounded-[5px] border border-border/80 bg-background/95 px-1.5 py-1 text-[11px] leading-tight text-foreground shadow-xs",
+    moreClass: "px-0.5 text-[9.5px] text-muted-foreground",
+  },
+}
+
+/** Pack as many app rows as fit; prefer larger rows, shrink only when it gains more apps. */
+function fitZoneAppRows(
+  availableHeight: number,
+  occupantCount: number
+): ZoneAppRowFit {
+  if (occupantCount <= 0 || availableHeight < 18) {
+    return { visible: 0, density: "comfortable" }
+  }
+
+  const densities: ZoneAppRowDensity[] = ["comfortable", "compact", "dense"]
+  let best: ZoneAppRowFit = { visible: 0, density: "comfortable" }
+
+  for (const density of densities) {
+    const spec = ZONE_APP_ROW_DENSITY[density]
+    const maxTry = Math.min(occupantCount, ZONE_APP_ROW_MAX)
+    for (let n = maxTry; n >= 1; n -= 1) {
+      const needMore = n < occupantCount
+      const height =
+        n * spec.row +
+        Math.max(0, n - 1) * spec.gap +
+        (needMore ? spec.gap + spec.more : 0)
+      if (height <= availableHeight) {
+        if (n > best.visible) {
+          best = { visible: n, density }
+        }
+        break
+      }
+    }
+  }
+
+  if (best.visible === 0) {
+    return { visible: 1, density: "dense" }
+  }
+
+  return best
+}
+
+function zoneAppListAvailableHeight(
+  bezelHeight: number,
+  zoneHeightPct: number
+): number {
+  const zoneOuter = (bezelHeight * zoneHeightPct) / 100
+  // button p-[3px] + card p-2 + header row + footer row
+  const chrome = 6 + 16 + 22 + 18
+  return Math.max(0, Math.floor(zoneOuter - chrome))
+}
+
 export function MonitorStudio({
   monitors,
   selectedMonitor,
@@ -340,6 +440,13 @@ export function MonitorStudio({
                 isPreviewing || (widthPct >= 20 && heightPct >= 32)
               const showZoneDetail =
                 isExternallyHighlighted || zonePickerIndex === zone.index
+              const appRowFit = fitZoneAppRows(
+                zoneAppListAvailableHeight(bezelSize.height, heightPct),
+                occupants.length
+              )
+              const appRowDensity = ZONE_APP_ROW_DENSITY[appRowFit.density]
+              const visibleOccupants = occupants.slice(0, appRowFit.visible)
+              const occupantOverflow = occupants.length - appRowFit.visible
 
               if (isPreviewing) {
                 return (
@@ -438,37 +545,40 @@ export function MonitorStudio({
                         </span>
                       </div>
 
-                      {occupants.length > 0 && bezelSize.height >= 120 ? (
-                        <div className="my-auto flex flex-col gap-2 py-1">
-                          {occupants
-                            .slice(0, bezelSize.height >= 210 ? 2 : 1)
-                            .map((win) => (
-                              <div
-                                key={win.hwnd}
-                                className="flex max-w-full items-center gap-2.5 rounded-lg border border-border/80 bg-background/95 px-2.5 py-2 text-[12.5px] leading-tight text-foreground shadow-xs"
-                              >
-                                <AppIconBadge
-                                  iconDataUrl={win.iconDataUrl}
-                                  appName={win.appName || win.title}
-                                  exeName={win.exeName}
-                                  size="md"
-                                  monogramFallback
+                      {appRowFit.visible > 0 ? (
+                        <div
+                          className={cn(
+                            "my-auto min-w-0 py-0.5",
+                            appRowDensity.listClass
+                          )}
+                        >
+                          {visibleOccupants.map((win) => (
+                            <div key={win.hwnd} className={appRowDensity.rowClass}>
+                              <AppIconBadge
+                                iconDataUrl={win.iconDataUrl}
+                                appName={win.appName || win.title}
+                                exeName={win.exeName}
+                                size={appRowDensity.icon}
+                                monogramFallback
+                              />
+                              <span className="min-w-0 flex-1 truncate font-semibold">
+                                {win.appName?.trim() || win.title}
+                              </span>
+                              {win.isPinned ? (
+                                <PinIcon
+                                  className={cn(
+                                    "shrink-0 text-primary",
+                                    appRowFit.density === "dense"
+                                      ? "size-3"
+                                      : "size-3.5"
+                                  )}
                                 />
-                                <span className="min-w-0 flex-1 truncate font-semibold">
-                                  {win.appName?.trim() || win.title}
-                                </span>
-                                {win.isPinned ? (
-                                  <PinIcon className="size-3.5 shrink-0 text-primary" />
-                                ) : null}
-                              </div>
-                            ))}
-                          {occupants.length >
-                          (bezelSize.height >= 210 ? 2 : 1) ? (
-                            <span className="px-1 text-[10px] text-muted-foreground">
-                              +
-                              {occupants.length -
-                                (bezelSize.height >= 210 ? 2 : 1)}{" "}
-                              more
+                              ) : null}
+                            </div>
+                          ))}
+                          {occupantOverflow > 0 ? (
+                            <span className={appRowDensity.moreClass}>
+                              +{occupantOverflow} more
                             </span>
                           ) : null}
                         </div>

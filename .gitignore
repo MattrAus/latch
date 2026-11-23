@@ -20,4 +20,9 @@ dist/
 .wrangler/
 .dev.vars
 
+# Local secrets (Debug update testing — never ship)
+.env
+.env.*
+!.env.example
+
 

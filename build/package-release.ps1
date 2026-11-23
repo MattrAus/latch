@@ -50,6 +50,7 @@ $packArgs = @(
     '-r', 'win-x64',
     '-e', 'Latch.exe',
     '--packTitle', 'Latch',
+    '--packAuthors', 'MattrAus',
     '--noPortable',
     '-i', 'src/Latch.App/Assets/Latch.ico'
 )

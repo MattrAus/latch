@@ -106,6 +106,7 @@ public partial class App : System.Windows.Application
         }
 
         _services = new AppServices();
+        GitHubTokenStore.DeleteLegacyTokenFileIfPresent();
         var general = _services.Config.General;
 
         // Auto-elevate on manual launches when the user opted into Always Run as Administrator.

@@ -106,8 +106,8 @@ public sealed class ConfigService
                     AnimateWindowSnap = true,
                     WinArrowSnap = true,
                     ZoneGapPx = 0,
-                    DonateUrl = "",
-                    DonateLabel = "Support Latch",
+                    DonateUrl = LatchSupportLinks.DefaultSponsorUrl,
+                    DonateLabel = "Sponsor Latch",
                 },
                 AppRules =
                 [

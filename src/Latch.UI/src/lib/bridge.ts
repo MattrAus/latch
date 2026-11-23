@@ -96,11 +96,20 @@ export interface AppRuleItemDto {
 export interface UpdatesDto {
   defaultRepoUrl: string
   repoUrl: string
-  hasGitHubToken: boolean
   checkOnStartup: boolean
   checkInProgress: boolean
+  downloadInProgress: boolean
+  downloadProgress: number | null
   pendingVersion: string | null
+  readyToRestartVersion: string | null
+  pendingSizeBytes: number | null
+  releaseNotes: string | null
   lastCheckMessage: string
+}
+
+export interface PublisherDto {
+  name: string
+  copyright: string
 }
 
 export interface TelemetryDto {
@@ -155,6 +164,7 @@ export interface AppState {
   appVersion: string
   configPath: string
   updates: UpdatesDto
+  publisher: PublisherDto
   telemetry: TelemetryDto
 }
 
@@ -172,6 +182,20 @@ export type HostEvent =
       heldModifiers: string[]
       hint?: string | null
     }
+  | {
+      type: "updateAvailable"
+      version: string
+    }
+  | {
+      type: "updateReadyToRestart"
+      version: string
+    }
+
+export type SupportLinkTarget =
+  | "sponsor"
+  | "bugReport"
+  | "featureRequest"
+  | "supportGuide"
 
 export type UiCommand =
   | { type: "getState" }
@@ -232,12 +256,12 @@ export type UiCommand =
       telemetryEnabled?: boolean
       zoneGapPx: number
     }
-  | { type: "saveDonateUrl"; donateUrl: string }
   | { type: "openDonate" }
+  | { type: "openSupportLink"; target: SupportLinkTarget }
   | { type: "openConfigFolder" }
   | { type: "checkForUpdates" }
   | { type: "applyPendingUpdate" }
-  | { type: "saveGitHubToken"; token: string }
+  | { type: "confirmRestartForUpdate" }
   | {
       type: "saveUpdateSettings"
       githubRepoUrl?: string
@@ -486,8 +510,8 @@ export const FALLBACK_STATE: AppState = {
     animateWindowSnap: true,
     winArrowSnap: true,
     zoneGapPx: 0,
-    donateUrl: "",
-    donateLabel: "Support Latch",
+    donateUrl: "https://github.com/sponsors/MattrAus",
+    donateLabel: "Sponsor Latch",
   },
   systemTheme: {
     isDark: true,
@@ -504,11 +528,19 @@ export const FALLBACK_STATE: AppState = {
   updates: {
     defaultRepoUrl: "https://github.com/MattrAus/latch",
     repoUrl: "https://github.com/MattrAus/latch",
-    hasGitHubToken: false,
     checkOnStartup: false,
     checkInProgress: false,
+    downloadInProgress: false,
+    downloadProgress: null,
     pendingVersion: null,
+    readyToRestartVersion: null,
+    pendingSizeBytes: null,
+    releaseNotes: null,
     lastCheckMessage: "",
+  },
+  publisher: {
+    name: "MattrAus",
+    copyright: "Copyright © 2026 MattrAus",
   },
   telemetry: {
     enabled: false,

@@ -5,8 +5,8 @@
 # Optional repository variables (Settings → Secrets and variables → Actions → Variables):
 #   LATCH_GITHUB_REPO_URL  — baked into the client if you set LatchGitHubRepoUrl at publish time
 #
-# For private repos, GITHUB_TOKEN can upload/download release assets in this workflow.
-# End users still need their own read-only PAT in Latch About → Updates.
+# GITHUB_TOKEN uploads release assets in this workflow. Public clients update with no PAT.
+# Maintainers can test private feeds only in Debug builds via LATCH_GITHUB_TOKEN (see docs/INSTALL.md).
 
 name: Release
 
@@ -152,6 +152,7 @@ jobs:
             '-r', 'win-x64',
             '-e', 'Latch.exe',
             '--packTitle', 'Latch',
+            '--packAuthors', 'MattrAus',
             '--noPortable',
             '-i', 'src/Latch.App/Assets/Latch.ico'
           )

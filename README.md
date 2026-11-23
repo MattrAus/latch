@@ -10,6 +10,7 @@
 [![Release](https://github.com/MattrAus/latch/actions/workflows/release.yml/badge.svg)](https://github.com/MattrAus/latch/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20(x64)-0078D4)
 ![Runtime](https://img.shields.io/badge/.NET-9.0%20self--contained-512BD4)
+[![Sponsor](https://img.shields.io/badge/sponsor-MattrAus-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/MattrAus)
 
 </div>
 
@@ -51,7 +52,7 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
 2. Run `Latch-win-Setup.exe` — Latch installs per-user under `%LocalAppData%\Latch` (self-contained; no separate .NET runtime download required) and launches automatically.
 3. On first launch, choose your startup & admin preferences and click **Start using Latch**.
 
-> **Private repo updates:** If you are pulling in-app updates from a private GitHub repository, open **Help → About Latch → Updates** and add a read-only fine-grained GitHub Personal Access Token (`Contents: Read-only`). Tokens are encrypted locally via Windows DPAPI (`%AppData%\Latch\github-release-token.dat`) and never stored in `config.json`. See [`docs/INSTALL.md`](docs/INSTALL.md) for details.
+Installers are **not Authenticode-signed** yet. Windows SmartScreen may warn on first run — choose **More info → Run anyway** if you trust the GitHub Release. See [`docs/INSTALL.md`](docs/INSTALL.md) for packaging and update details.
 
 ---
 
@@ -78,6 +79,16 @@ All shortcuts can be customized or disabled in the **Shortcuts** tab using nativ
 - **100% Out-of-Process Win32** — Latch **never** calls `SetWindowsHookEx` with a DLL module handle, never uses `CreateRemoteThread` or `WriteProcessMemory`, and never reads game memory. Window tracking uses `SetWinEventHook(..., WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)` and standard `SetWindowPos` / `GetWindowLongPtr` calls, matching how Windows Explorer and FancyZones manage top-level HWNDs.
 - **Strictly Opt-In Anonymous Telemetry** — Nothing is ever sent before you complete setup, and turning off **Share anonymous usage stats** immediately deletes the local random `InstallId` GUID. Payloads contain **zero** personal data (no IP storage, no usernames, no machine names, no window titles, no `.exe` names, and no file paths) — click **Inspect payload** inside the app to view the exact JSON.
 
+Full details: [`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+---
+
+## License & Support
+
+- **License:** [MIT License](LICENSE) · Publisher: **MattrAus**
+- **Help & Troubleshooting:** [`.github/SUPPORT.md`](.github/SUPPORT.md) · [Report a Bug](https://github.com/MattrAus/latch/issues/new?template=bug_report.yml) · [Request a Feature](https://github.com/MattrAus/latch/issues/new?template=feature_request.yml)
+- **Sponsor:** If Latch improves your ultrawide or gaming workflow, consider supporting ongoing development via [**GitHub Sponsors (@MattrAus)**](https://github.com/sponsors/MattrAus).
+
 ---
 
 ## Repository Structure & Building from Source
@@ -100,7 +111,7 @@ All shortcuts can be customized or disabled in the **Shortcuts** tab using nativ
 ├── workers/
 │   └── latch-telemetry/     # Cloudflare Worker + D1 anonymous telemetry endpoint
 ├── build/                   # Local Velopack packaging & release-note extraction scripts
-└── docs/                    # Installation, private update & architecture notes
+└── docs/                    # Installation, privacy & architecture notes
 ```
 
 ### Build, Test & Package Locally

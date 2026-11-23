@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Forms;
+using Latch.App.Native;
 
 namespace Latch.App.Services;
 
@@ -12,6 +13,8 @@ public sealed class TrayService : IDisposable
     private readonly ConfigService _config;
     private readonly WinEventHub _winEvents;
     private readonly WindowsThemeService _theme;
+    private readonly LatchUpdateService _updates;
+    private readonly MonitorService _monitors;
     private bool _disposed;
 
     public TrayService(
@@ -20,7 +23,9 @@ public sealed class TrayService : IDisposable
         BorderlessForceService borderless,
         ConfigService config,
         WinEventHub winEvents,
-        WindowsThemeService theme)
+        WindowsThemeService theme,
+        LatchUpdateService updates,
+        MonitorService monitors)
     {
         _layouts = layouts;
         _snapper = snapper;
@@ -28,6 +33,8 @@ public sealed class TrayService : IDisposable
         _config = config;
         _winEvents = winEvents;
         _theme = theme;
+        _updates = updates;
+        _monitors = monitors;
 
         _icon = new NotifyIcon
         {
@@ -109,9 +116,8 @@ public sealed class TrayService : IDisposable
             }
         });
         menu.Items.Add(new ToolStripSeparator());
-
-        var donate = menu.Items.Add("Support Latch…", null, (_, _) => OpenDonate());
-        donate.Enabled = Uri.TryCreate(_config.General.DonateUrl, UriKind.Absolute, out _);
+        menu.Items.Add("Report a Bug…", null, (_, _) => OpenBugReport());
+        menu.Items.Add("Sponsor Latch…", null, (_, _) => OpenSponsor());
 
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit Latch", null, (_, _) =>
@@ -123,16 +129,36 @@ public sealed class TrayService : IDisposable
         return menu;
     }
 
-    private void OpenDonate()
+    private void OpenBugReport()
     {
-        var url = _config.General.DonateUrl;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        var url = LatchSupportLinks.BuildBugReportUrl(_updates, _monitors);
+        OpenUrl(url);
+    }
+
+    private void OpenSponsor()
+    {
+        var url = LatchSupportLinks.ResolveSponsorUrl(_config.General);
+        OpenUrl(url);
+    }
+
+    private static void OpenUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || uri.AbsoluteUri.Contains('"'))
         {
-            ShowMain();
             return;
         }
 
-        Process.Start(new ProcessStartInfo(url!) { UseShellExecute = true });
+        var explorerPath = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "explorer.exe");
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = System.IO.File.Exists(explorerPath) ? explorerPath : "explorer.exe",
+            Arguments = $"\"{uri.AbsoluteUri}\"",
+            UseShellExecute = false,
+        });
     }
 
     private static void ShowMain()

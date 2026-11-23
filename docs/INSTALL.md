@@ -1,6 +1,8 @@
-# Latch — install, private GitHub Releases, and updates
+# Latch — install, releases, and updates
 
 Latch ships on Windows with **[Velopack](https://docs.velopack.io/)**: a real setup installer, delta updates, and an out-of-process updater (`Update.exe`) — no DLL injection.
+
+Public builds check **public GitHub Releases**. End users never enter a GitHub token.
 
 ## Architecture
 
@@ -8,8 +10,7 @@ Latch ships on Windows with **[Velopack](https://docs.velopack.io/)**: a real se
 | --- | --- |
 | **Velopack `vpk pack`** | Builds `Latch-win-Setup.exe` (+ full/delta nupkg assets) from a published `win-x64` folder |
 | **GitHub Releases** | Hosts Velopack assets (`releases.win.json`, `.nupkg`, setup exe) |
-| **`LatchUpdateService`** | In-app check/download via `Velopack.Sources.GithubSource` |
-| **DPAPI token file** | `%AppData%\Latch\github-release-token.dat` — PAT never stored in `config.json` or the repo |
+| **`LatchUpdateService`** | In-app check/download via `Velopack.Sources.GithubSource` (no token in Release builds) |
 | **`.github/workflows/release.yml`** | On tag `v*`: build UI → `dotnet publish` → `vpk pack` → `vpk upload github` |
 
 Default update repo is baked at build time:
@@ -18,33 +19,20 @@ Default update repo is baked at build time:
 - GitHub Actions variable `LATCH_GITHUB_REPO_URL` (`https://github.com/MattrAus/latch`, configured on the repo)
 - Optional GitHub Actions variable `LATCH_TELEMETRY_URL` (`https://latch-telemetry.<subdomain>.workers.dev/v1/event` — see [`workers/latch-telemetry/README.md`](../workers/latch-telemetry/README.md))
 
-Velopack pack id: **`Latch`** (`VelopackPackId`).
+Velopack pack id: **`Latch`** (`VelopackPackId`). Publisher / pack author: **MattrAus**.
 
-## One-time: create a private GitHub repo
+## Signing (unsigned for now)
 
-1. Create a **private** repository on GitHub (e.g. `MattrAus/latch` — already created for this project).
-2. Push this project to that repo.
-3. In GitHub → **Settings → Actions → General**, allow workflows and `contents: write` (default `GITHUB_TOKEN` uploads releases).
-4. (Optional) Set **Actions variable** `LATCH_GITHUB_REPO_URL` to `https://github.com/MattrAus/latch` if you want CI to embed that URL in builds.
+Release installers are **not Authenticode-signed**. Windows SmartScreen / Defender may show an unrecognized-app warning on first download or run. That is expected until code signing is added. Prefer downloading only from [official GitHub Releases](https://github.com/MattrAus/latch/releases).
 
-Update the placeholder in `Latch.App.csproj` when developing locally, or pass:
+## Install (end users)
 
-```powershell
--p:LatchGitHubRepoUrl=https://github.com/MattrAus/latch
-```
+1. Download **`Latch-win-Setup.exe`** from the latest GitHub Release.
+2. If SmartScreen appears, use **More info → Run anyway** when you trust the source.
+3. Latch installs per-user under `%LocalAppData%\Latch` and launches automatically.
+4. In-app updates use the same public Releases feed — no PAT required.
 
-## Create a GitHub PAT (for **your machine** testing private updates)
-
-CI uses `secrets.GITHUB_TOKEN` to publish. **Installed clients** need their own token to read private release assets.
-
-1. GitHub → **Settings → Developer settings → Personal access tokens**
-2. Prefer a **fine-grained token** on the private repo:
-   - **Repository access**: only this repo
-   - **Permissions**: **Contents** → **Read-only** (enough for Releases/assets)
-3. Copy the token (starts with `ghp_` or fine-grained prefix).
-4. In Latch: **Help → About Latch → Updates → Set token** (saved encrypted under `%AppData%\Latch\`).
-
-Never commit tokens. Do not put PATs in `config.json` or environment variables checked into git.
+Privacy overview: [`PRIVACY.md`](PRIVACY.md). License: [MIT](../LICENSE).
 
 ## Cutting a release (CI)
 
@@ -53,8 +41,8 @@ Version for a release tag is taken from the **git tag** (`v0.1.0` → `0.1.0`). 
 **Pre-release:** `0.x` tags (e.g. `v0.1.0`) and tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Stable `1.x` tags are full releases unless they include a pre-release suffix.
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 The **Release** workflow will:
@@ -69,32 +57,45 @@ Download the **Setup** asset from the release page for a clean install test.
 ## Local packaging (no upload)
 
 ```powershell
-.\build\package-release.ps1 -Version 0.1.0 -GitHubRepoUrl "https://github.com/MattrAus/latch"
-# Or omit -Version to use the 0.1.0 default while Latch is pre-1.0.
+.\build\package-release.ps1 -Version 0.1.2 -GitHubRepoUrl "https://github.com/MattrAus/latch"
+# Or omit -Version to use the csproj / script default while Latch is pre-1.0.
 ```
 
 Run `Releases\*-Setup.exe` to install. In-app updates only work from an installed Velopack build, not from `dotnet run`.
 
-## Test the update path
+## Test the public update path
 
-1. Install **v0.1.0** from the GitHub Release setup exe (or local `Releases` setup).
-2. In About → Updates: confirm repo URL, save PAT, click **Check** (0.x clients read pre-releases).
-3. Tag and push **v0.1.1** (or **v0.2.0**); wait for CI to finish and publish the pre-release.
-4. In the installed app, **Check** again → **Install** → app restarts on the new version.
+1. Install an older Setup from GitHub Releases (or a local `Releases` build).
+2. In **Help → About Latch → Updates**, confirm the repo URL and click **Check**.
+3. Tag and push a newer version; wait for CI to publish.
+4. **Check** again → **Install** → app restarts on the new version.
 
 Optional: enable **Check on startup** in the same panel (installed builds only).
+
+## Private update testing (Debug maintainers only)
+
+Release Velopack packs never embed a token and never prompt for one.
+
+For **Debug** builds only (unpackaged `dotnet run` / Debug publish), maintainers can exercise private or pre-release GitHub feeds:
+
+1. Create a fine-grained PAT with **Contents: Read-only** on the private repo.
+2. Set `LATCH_GITHUB_TOKEN` in the process environment, **or** put it in a gitignored `.env` / `.env.local` at the repo root (or `%AppData%\Latch\.env.development`).
+3. Run a **Debug** build. `LatchUpdateService` reads the env var into `GithubSource` only under `#if DEBUG`.
+
+Never commit tokens. Never bake `LATCH_GITHUB_TOKEN` into Release packs or CI publish folders.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
 | “Install Latch with the Velopack setup exe…” | You’re running an unpackaged debug build; use the Setup exe |
-| Rate limit / 404 on check | Add PAT for private repo; verify repo URL |
+| SmartScreen / unrecognized app | Expected while unsigned — download from official Releases only |
+| Rate limit / 404 on check | Confirm the repo is public and the About repo URL is correct |
 | CI `vpk download` fails on first release | Expected — workflow uses `continue-on-error`; deltas appear from the second release |
 | Every Alt+Win shortcut “unavailable” in Shortcuts | Exit duplicate Latch instances in the tray, then rebind in **Shortcuts** (stored in `config.json` → `shortcuts`) |
 
 ## Security notes
 
-- Treat user-supplied PATs like passwords; DPAPI protects them at rest for the current Windows user.
 - Publishing uses `GITHUB_TOKEN` in CI only — not shipped in the client.
 - Velopack’s updater is a separate process; it does not hook games or inject into other processes.
+- Older installs may have had `%AppData%\Latch\github-release-token.dat`; current builds delete that legacy file on startup and no longer store a PAT.

@@ -11,7 +11,6 @@ public sealed class AppServices : IDisposable
     public RecipeStore Recipes { get; } = new();
     public MonitorService Monitors { get; } = new();
     public ConfigService Config { get; } = new();
-    public GitHubTokenStore GitHubToken { get; } = new();
     public LatchUpdateService Updates { get; }
     public StartupElevationService StartupElevation { get; } = new();
     public TelemetryService Telemetry { get; }
@@ -33,7 +32,7 @@ public sealed class AppServices : IDisposable
 
     public AppServices()
     {
-        Updates = new LatchUpdateService(Config, GitHubToken);
+        Updates = new LatchUpdateService(Config);
         Config.ApplyTo(Layouts, Recipes);
         Telemetry = new TelemetryService(Config, Monitors, Layouts, Recipes);
 
@@ -51,7 +50,7 @@ public sealed class AppServices : IDisposable
 
     public void StartUi(MainWindow mainWindow)
     {
-        Tray = new TrayService(Controller, Snapper, Borderless, Config, WinEvents, Theme);
+        Tray = new TrayService(Controller, Snapper, Borderless, Config, WinEvents, Theme, Updates, Monitors);
         Hotkeys = new HotkeyService(Controller, Snapper, Borderless, Monitors, WinEvents, Config, WinArrowSnap);
         Hotkeys.Register(mainWindow);
         mainWindow.AttachHotkeyEvents(Hotkeys);

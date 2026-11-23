@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a snapping, borderless game pinning, layout, or installer issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Tip: opening **Help → Report a bug…** inside Latch pre-fills your version and display setup automatically.
+
+  - type: input
+    id: version
+    attributes:
+      label: Latch version
+      description: Shown in Help → About Latch (e.g. v0.1.2)
+      placeholder: "v0.1.2"
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Windows 10 or 11 build (run winver if unsure)
+      placeholder: "Windows 11 24H2 (Build 26100)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: privilege
+    attributes:
+      label: Privilege mode
+      description: Shown in Help → About Latch
+      options:
+        - Administrator
+        - Standard
+    validations:
+      required: true
+
+  - type: input
+    id: monitors
+    attributes:
+      label: Monitor setup
+      description: Resolution, aspect ratio, and Windows scaling %
+      placeholder: "1: 5120x1440 (32:9, Primary) @ 100%"
+    validations:
+      required: false
+
+  - type: input
+    id: target_app
+    attributes:
+      label: Target app or game (if applicable)
+      description: Executable or game title affected by snapping, Force mode, or Launch Rules
+      placeholder: "e.g. MarvelRivals-Win64-Shipping.exe (Borderless Windowed)"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do leading up to the issue?
+      placeholder: |
+        1. Apply layout '...'
+        2. Hold Shift and drag window into Zone 2
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs. actual behavior
+      description: What should have happened, and what happened instead?
+    validations:
+      required: true

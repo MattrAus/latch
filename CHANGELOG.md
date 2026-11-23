@@ -4,6 +4,16 @@ All notable changes to **Latch** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Publisher identity** — Assembly and Velopack packages identify **MattrAus**; About shows publisher and copyright.
+- **Public updates** — In-app updates use public GitHub Releases with no user-facing GitHub PAT. Legacy DPAPI token files are removed on startup.
+- **MIT license & privacy doc** — Root `LICENSE` and [`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+### Notes
+- Installers are **not Authenticode-signed**. Windows SmartScreen may warn on first run until code signing is added. Download only from official GitHub Releases.
+
 ## [0.1.1] - 2026-11-22
 
 ### Changed
@@ -27,7 +37,7 @@ Initial pre-release of **Latch** for Windows 10 & 11 (`win-x64`).
 - **Pre-Latch Window Restore** — Dragging a latched window out without `Shift`, clicking **Unlatch**, or pressing `Alt + Win + U` restores its original pre-Latch dimensions.
 - **Custom Global Shortcuts** — Rebind or disable any global action via native Win32 key capture (`F1–F24`, numpad, navigation keys, and multi-modifier combos).
 - **Zero-UAC Admin Startup & Single-Instance Tray** — Optional `LatchStartup` scheduled logon task (`/RL HIGHEST`) launches Latch elevated in the system tray at Windows sign-in with zero UAC prompts.
-- **Velopack Installer & Delta Updates** — Self-contained `Latch-win-Setup.exe` installer (`win-x64`) with in-app GitHub Releases update checks and DPAPI-encrypted PAT support for private repositories.
+- **Velopack Installer & Delta Updates** — Self-contained `Latch-win-Setup.exe` installer (`win-x64`) with in-app GitHub Releases update checks.
 
 ### Installation
-Download **`Latch-win-Setup.exe`** below and run it — no separate .NET runtime required.
+Download **`Latch-win-Setup.exe`** below and run it — no separate .NET runtime required. Builds are unsigned; SmartScreen may prompt on first run.

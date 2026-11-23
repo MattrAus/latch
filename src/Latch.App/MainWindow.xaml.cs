@@ -679,11 +679,6 @@ public partial class MainWindow : Window
 
     public async Task RunStartupUpdateCheckAsync()
     {
-        if (!_services.Updates.CheckOnStartup)
-        {
-            return;
-        }
-
         for (var i = 0; i < 120 && !_webReady; i++)
         {
             await Task.Delay(250).ConfigureAwait(true);
@@ -694,11 +689,20 @@ public partial class MainWindow : Window
             return;
         }
 
+        await Task.Run(() => _services.Updates.SyncLocalPendingRestart()).ConfigureAwait(true);
+        _bridge.PushState();
+
+        if (!_services.Updates.CheckOnStartup)
+        {
+            return;
+        }
+
         var message = await Task.Run(() => _services.Updates.CheckForUpdatesAsync()).ConfigureAwait(true);
         _bridge.PushState();
-        if (message.StartsWith("Update available", StringComparison.OrdinalIgnoreCase))
+        if (message.StartsWith("Update available", StringComparison.OrdinalIgnoreCase)
+            && _services.Updates.PendingVersion is { Length: > 0 } pendingVer)
         {
-            _bridge.PushToast("info", message);
+            _bridge.PushUpdateEvent("updateAvailable", pendingVer);
         }
     }
 
@@ -706,6 +710,16 @@ public partial class MainWindow : Window
     {
         if (_allowClose)
         {
+            _webReady = false;
+            try
+            {
+                DashboardWebView.Dispose();
+            }
+            catch
+            {
+                // Best-effort release of WebView2 file handles during shutdown/update.
+            }
+
             return;
         }
 

@@ -78,6 +78,16 @@ public sealed class WebUiBridge
         _postJsonToWeb(json);
     }
 
+    public void PushUpdateEvent(string eventType, string version)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            type = eventType,
+            version,
+        }, JsonOptions);
+        _postJsonToWeb(json);
+    }
+
     public void AttachHotkeyEvents(HotkeyService hotkeys)
     {
         hotkeys.CaptureStateChanged += state =>
@@ -308,8 +318,8 @@ public sealed class WebUiBridge
                     animateWindowSnap = general.AnimateWindowSnap,
                     winArrowSnap = general.WinArrowSnap,
                     zoneGapPx = general.ZoneGapPx,
-                    donateUrl = general.DonateUrl ?? "",
-                    donateLabel = string.IsNullOrWhiteSpace(general.DonateLabel) ? "Support Latch" : general.DonateLabel,
+                    donateUrl = LatchSupportLinks.ResolveSponsorUrl(general),
+                    donateLabel = LatchSupportLinks.ResolveSponsorLabel(general),
                 },
                 telemetry = new
                 {
@@ -345,11 +355,20 @@ public sealed class WebUiBridge
                 {
                     defaultRepoUrl = _services.Updates.DefaultGitHubRepoUrl,
                     repoUrl = _services.Updates.EffectiveGitHubRepoUrl,
-                    hasGitHubToken = _services.Updates.HasGitHubToken,
                     checkOnStartup = _services.Updates.CheckOnStartup,
                     checkInProgress = _services.Updates.CheckInProgress,
+                    downloadInProgress = _services.Updates.DownloadInProgress,
+                    downloadProgress = _services.Updates.DownloadProgress,
                     pendingVersion = _services.Updates.PendingVersion,
+                    readyToRestartVersion = _services.Updates.ReadyToRestartVersion,
+                    pendingSizeBytes = _services.Updates.PendingSizeBytes,
+                    releaseNotes = _services.Updates.ReleaseNotes,
                     lastCheckMessage = _services.Updates.LastCheckMessage ?? "",
+                },
+                publisher = new
+                {
+                    name = "MattrAus",
+                    copyright = "Copyright © 2026 MattrAus",
                 },
             },
         };
@@ -1018,23 +1037,31 @@ public sealed class WebUiBridge
                     break;
                 }
 
-                case "saveDonateUrl":
+                case "openDonate":
                 {
-                    var url = GetString(root, "donateUrl")?.Trim() ?? "";
-                    if (!string.IsNullOrEmpty(url) && !IsValidHttpsUrl(url))
+                    var url = LatchSupportLinks.ResolveSponsorUrl(_services.Config.General);
+                    if (IsValidHttpsUrl(url))
                     {
-                        PushToast("error", "Enter a full URL starting with https://");
-                        break;
+                        OpenWithExplorerShell(url);
                     }
 
-                    _services.Config.UpdateGeneral(g => g.DonateUrl = string.IsNullOrEmpty(url) ? null : url);
-                    SetStatus(string.IsNullOrEmpty(url) ? "Support URL cleared." : "Support URL saved.", "success");
                     break;
                 }
 
-                case "openDonate":
+                case "openSupportLink":
                 {
-                    var url = _services.Config.General.DonateUrl;
+                    var target = GetString(root, "target");
+                    var url = target switch
+                    {
+                        "sponsor" => LatchSupportLinks.ResolveSponsorUrl(_services.Config.General),
+                        "bugReport" => LatchSupportLinks.BuildBugReportUrl(
+                            _services.Updates,
+                            _services.Monitors,
+                            ResolveAppVersion()),
+                        "featureRequest" => LatchSupportLinks.BuildFeatureRequestUrl(_services.Updates),
+                        "supportGuide" => LatchSupportLinks.BuildSupportGuideUrl(_services.Updates),
+                        _ => null,
+                    };
                     if (IsValidHttpsUrl(url))
                     {
                         OpenWithExplorerShell(url!);
@@ -1062,21 +1089,22 @@ public sealed class WebUiBridge
                     _ = RunApplyUpdateAsync();
                     break;
 
-                case "saveGitHubToken":
+                case "confirmRestartForUpdate":
                 {
-                    var token = GetString(root, "token")?.Trim() ?? "";
-                    if (string.IsNullOrEmpty(token))
+                    if (!_services.Updates.TryScheduleRestartToApplyUpdate(out var restartError))
                     {
-                        _services.GitHubToken.Clear();
-                        SetStatus("GitHub token cleared.", "success");
-                    }
-                    else
-                    {
-                        _services.GitHubToken.Save(token);
-                        SetStatus("GitHub token saved locally (encrypted).", "success");
+                        SetStatus(restartError, "error");
+                        PushState();
+                        break;
                     }
 
-                    PushState();
+                    _services.Controller.Persist();
+                    (WpfApplication.Current as App)?.ReleaseSingleInstanceLock();
+                    WpfApplication.Current?.Dispatcher.BeginInvoke(() =>
+                    {
+                        (WpfApplication.Current.MainWindow as MainWindow)?.PrepareForExit();
+                        WpfApplication.Current.Shutdown();
+                    });
                     break;
                 }
 
@@ -1306,19 +1334,62 @@ public sealed class WebUiBridge
     {
         PushState();
         var message = await Task.Run(() => _services.Updates.CheckForUpdatesAsync()).ConfigureAwait(true);
-        SetStatus(message, message.StartsWith("Update available", StringComparison.OrdinalIgnoreCase) ? "info" : "success");
+        _statusText = FriendlyStatus(message);
         PushState();
+
+        var readyVer = _services.Updates.ReadyToRestartVersion;
+        var pendingVer = _services.Updates.PendingVersion;
+        if (!string.IsNullOrEmpty(readyVer))
+        {
+            PushUpdateEvent("updateReadyToRestart", readyVer);
+        }
+        else if (!string.IsNullOrEmpty(pendingVer))
+        {
+            PushUpdateEvent("updateAvailable", pendingVer);
+        }
+        else if (message.StartsWith("Update check failed", StringComparison.OrdinalIgnoreCase))
+        {
+            PushToast("error", _statusText);
+        }
+        else if (message.StartsWith("You're on the latest", StringComparison.OrdinalIgnoreCase))
+        {
+            PushToast("success", _statusText);
+        }
+        else
+        {
+            PushToast("info", _statusText);
+        }
     }
 
     private async Task RunApplyUpdateAsync()
     {
         PushState();
-        var message = await Task.Run(() => _services.Updates.DownloadAndApplyAsync()).ConfigureAwait(true);
-        if (!message.StartsWith("Installing", StringComparison.OrdinalIgnoreCase)
-            && !message.StartsWith("Restarting", StringComparison.OrdinalIgnoreCase))
+        var lastReportedPct = -5;
+        var lastReportedTicks = 0L;
+
+        var result = await Task.Run(() => _services.Updates.DownloadAndStageAsync(p =>
         {
-            SetStatus(message, "error");
-            PushState();
+            var now = Environment.TickCount64;
+            if (p is not (0 or 100) && Math.Abs(p - lastReportedPct) < 2 && now - lastReportedTicks < 90)
+            {
+                return;
+            }
+
+            lastReportedPct = p;
+            lastReportedTicks = now;
+            WpfApplication.Current?.Dispatcher.BeginInvoke(PushState);
+        })).ConfigureAwait(true);
+
+        _statusText = FriendlyStatus(result.Message);
+        PushState();
+
+        if (result is { Staged: true, ReadyVersion: { Length: > 0 } readyVer })
+        {
+            PushUpdateEvent("updateReadyToRestart", readyVer);
+        }
+        else if (!result.Staged)
+        {
+            PushToast("error", _statusText);
         }
     }
 

@@ -1,17 +1,25 @@
 import { useState } from "react"
 import {
+  ArrowUpCircleIcon,
+  BugIcon,
+  CheckCircle2Icon,
   DownloadIcon,
-  ExternalLinkIcon,
   FolderOpenIcon,
-  HeartHandshakeIcon,
+  HeartIcon,
+  LifeBuoyIcon,
+  LightbulbIcon,
   LoaderCircleIcon,
-  PencilIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
 } from "lucide-react"
+import {
+  formatUpdateBytes,
+  resolveUpdateBannerState,
+} from "@/components/latch/update-banner"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -26,7 +34,12 @@ import {
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import type { GeneralDto, UpdatesDto } from "@/lib/bridge"
+import type {
+  GeneralDto,
+  PublisherDto,
+  SupportLinkTarget,
+  UpdatesDto,
+} from "@/lib/bridge"
 
 interface AboutDialogProps {
   open: boolean
@@ -36,12 +49,12 @@ interface AboutDialogProps {
   isElevated: boolean
   general: GeneralDto
   updates: UpdatesDto
+  publisher: PublisherDto
   onOpenConfigFolder: () => void
-  onOpenDonate: () => void
-  onSaveDonateUrl: (url: string) => void
+  onOpenSupportLink: (target: SupportLinkTarget) => void
   onCheckForUpdates: () => void
   onApplyPendingUpdate: () => void
-  onSaveGitHubToken: (token: string) => void
+  onRequestRestart: (version: string) => void
   onSaveUpdateSettings: (githubRepoUrl: string, checkOnStartup: boolean) => void
 }
 
@@ -53,38 +66,26 @@ export function AboutDialog({
   isElevated,
   general,
   updates,
+  publisher,
   onOpenConfigFolder,
-  onOpenDonate,
-  onSaveDonateUrl,
+  onOpenSupportLink,
   onCheckForUpdates,
   onApplyPendingUpdate,
-  onSaveGitHubToken,
+  onRequestRestart,
   onSaveUpdateSettings,
 }: AboutDialogProps) {
-  const [editingDonate, setEditingDonate] = useState(false)
-  const [urlDraft, setUrlDraft] = useState(general.donateUrl)
   const [repoDraft, setRepoDraft] = useState(updates.repoUrl)
   const [checkOnStartupDraft, setCheckOnStartupDraft] = useState(
     updates.checkOnStartup
   )
-  const [tokenDraft, setTokenDraft] = useState("")
-  const [showTokenField, setShowTokenField] = useState(false)
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) {
-      setEditingDonate(false)
-      setShowTokenField(false)
-      setTokenDraft("")
-    } else {
+    if (nextOpen) {
       setRepoDraft(updates.repoUrl)
       setCheckOnStartupDraft(updates.checkOnStartup)
     }
     onOpenChange(nextOpen)
   }
-
-  const hasSavedDonateUrl =
-    general.donateUrl.startsWith("https://") ||
-    general.donateUrl.startsWith("http://")
 
   const configFolderHint = configPath.includes("\\")
     ? configPath.replace(/\\[^\\]+$/, "")
@@ -96,6 +97,18 @@ export function AboutDialog({
   const isPreRelease =
     /^0\./.test(versionCore) ||
     /(?:^|[-.])(alpha|beta|rc)(?:[.-]|$)/i.test(versionCore)
+
+  const updateMode = resolveUpdateBannerState(updates)
+  const targetVersion =
+    updates.readyToRestartVersion ?? updates.pendingVersion ?? ""
+  const sizeLabel = formatUpdateBytes(updates.pendingSizeBytes)
+  const downloadProgress = Math.max(
+    0,
+    Math.min(100, updates.downloadProgress ?? 0)
+  )
+  const isLatestMessage = updates.lastCheckMessage
+    .toLowerCase()
+    .startsWith("you're on the latest")
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -116,7 +129,7 @@ export function AboutDialog({
                   v{appVersion}
                 </span>
                 {isPreRelease ? (
-                  <span className="rounded-[4px] border border-amber-500/30 bg-amber-500/10 px-1.5 py-px text-[10px] text-amber-700 dark:text-amber-400">
+                  <span className="rounded-[4px] border border-primary/30 bg-primary/12 px-1.5 py-px text-[10px] font-medium text-primary">
                     Pre-release
                   </span>
                 ) : null}
@@ -131,7 +144,7 @@ export function AboutDialog({
           </div>
         </DialogHeader>
 
-        <div className="space-y-3.5 text-xs">
+        <DialogBody className="space-y-3.5 text-xs">
           <section className="space-y-1.5 rounded-md border bg-muted/20 p-3">
             <div className="flex items-center gap-1.5 font-medium text-foreground">
               <ShieldCheckIcon className="size-3.5 text-primary" />
@@ -139,52 +152,145 @@ export function AboutDialog({
             </div>
             <p className="leading-relaxed text-muted-foreground">
               Uses standard out-of-process Win32 window placement APIs with zero
-              DLL injection.
+              DLL injection. See{" "}
+              <a
+                className="text-primary underline-offset-2 hover:underline"
+                href="https://github.com/MattrAus/latch/blob/main/docs/PRIVACY.md"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Privacy
+              </a>
+              .
             </p>
           </section>
 
-          <section className="space-y-2 rounded-md border bg-muted/20 p-3">
+          <section className="space-y-2.5 rounded-md border bg-muted/20 p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-medium text-foreground">
-                <DownloadIcon className="size-3.5 text-muted-foreground" />
+                <DownloadIcon className="size-3.5 text-primary" />
                 Updates
               </div>
-              <div className="flex items-center gap-1">
-                {updates.pendingVersion ? (
-                  <Button
-                    size="xs"
-                    onClick={onApplyPendingUpdate}
-                    disabled={updates.checkInProgress}
-                  >
-                    Install v{updates.pendingVersion}
-                  </Button>
-                ) : null}
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={onCheckForUpdates}
-                  disabled={updates.checkInProgress}
-                >
-                  {updates.checkInProgress ? (
-                    <LoaderCircleIcon
-                      data-icon="inline-start"
-                      className="animate-spin"
-                    />
-                  ) : (
-                    <RefreshCwIcon data-icon="inline-start" />
-                  )}
-                  Check
-                </Button>
-              </div>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={onCheckForUpdates}
+                disabled={
+                  updates.checkInProgress || updates.downloadInProgress
+                }
+              >
+                {updates.checkInProgress ? (
+                  <LoaderCircleIcon
+                    data-icon="inline-start"
+                    className="animate-spin"
+                  />
+                ) : (
+                  <RefreshCwIcon data-icon="inline-start" />
+                )}
+                Check
+              </Button>
             </div>
-            {updates.lastCheckMessage ? (
-              <p className="text-muted-foreground">{updates.lastCheckMessage}</p>
+
+            {updateMode !== "none" ? (
+              <div className="space-y-2 rounded-md border border-primary/35 bg-linear-to-br from-primary/[0.14] via-primary/[0.07] to-transparent p-2.5">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-primary/35 bg-primary/15 text-primary">
+                      {updateMode === "downloading" ? (
+                        <LoaderCircleIcon className="size-3.5 animate-spin" />
+                      ) : updateMode === "ready" ? (
+                        <CheckCircle2Icon className="size-3.5" />
+                      ) : (
+                        <ArrowUpCircleIcon className="size-3.5" />
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-foreground">
+                          {updateMode === "ready"
+                            ? "Update installed"
+                            : updateMode === "downloading"
+                              ? "Installing update"
+                              : "Update available"}
+                        </span>
+                        {targetVersion ? (
+                          <span className="rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[11px] font-semibold text-primary">
+                            v{targetVersion}
+                          </span>
+                        ) : null}
+                        {updateMode === "available" && sizeLabel ? (
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {sizeLabel}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-[11px] leading-snug text-muted-foreground">
+                        {updateMode === "ready"
+                          ? "Staged locally — restart Latch whenever you're ready."
+                          : updateMode === "downloading"
+                            ? downloadProgress >= 100
+                              ? "Staging update package…"
+                              : "Downloading in the background…"
+                            : "Installs in-app and asks before restarting."}
+                      </p>
+                    </div>
+                  </div>
+
+                  {updateMode === "downloading" ? (
+                    <span className="shrink-0 rounded-[4px] border border-primary/30 bg-primary/12 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary tabular-nums">
+                      {downloadProgress}%
+                    </span>
+                  ) : updateMode === "ready" ? (
+                    <Button
+                      size="xs"
+                      onClick={() => onRequestRestart(targetVersion)}
+                      className="shrink-0 shadow-2xs"
+                    >
+                      <RefreshCwIcon data-icon="inline-start" />
+                      Restart
+                    </Button>
+                  ) : (
+                    <Button
+                      size="xs"
+                      onClick={onApplyPendingUpdate}
+                      disabled={updates.checkInProgress}
+                      className="shrink-0 shadow-2xs"
+                    >
+                      <DownloadIcon data-icon="inline-start" />
+                      Install v{targetVersion}
+                    </Button>
+                  )}
+                </div>
+
+                {updateMode === "downloading" ? (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-primary/20">
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out"
+                      style={{ width: `${Math.max(5, downloadProgress)}%` }}
+                    />
+                  </div>
+                ) : null}
+
+                {updates.releaseNotes ? (
+                  <div className="max-h-24 overflow-y-auto rounded border border-border/70 bg-background/55 px-2.5 py-1.5 text-[11px] leading-relaxed whitespace-pre-line text-muted-foreground">
+                    {updates.releaseNotes}
+                  </div>
+                ) : null}
+              </div>
+            ) : updates.lastCheckMessage ? (
+              <div className="flex items-center gap-1.5 text-muted-foreground">
+                {isLatestMessage ? (
+                  <CheckCircle2Icon className="size-3.5 shrink-0 text-primary" />
+                ) : null}
+                <span>{updates.lastCheckMessage}</span>
+              </div>
             ) : (
               <p className="text-muted-foreground">
-                Installed via Setup checks GitHub Releases for new Velopack
-                packages. Private repos need a read-only PAT below.
+                Installed via Setup checks public GitHub Releases for new
+                Velopack packages.
               </p>
             )}
+
             <div className="space-y-1.5">
               <Label htmlFor="update-repo" className="text-[11px]">
                 GitHub repo
@@ -224,57 +330,6 @@ export function AboutDialog({
                 }}
               />
             </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-[11px]">
-                  GitHub PAT{" "}
-                  {updates.hasGitHubToken ? (
-                    <span className="text-primary">(saved)</span>
-                  ) : null}
-                </Label>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setShowTokenField((v) => !v)}
-                >
-                  {showTokenField ? "Hide" : "Set token"}
-                </Button>
-              </div>
-              {showTokenField ? (
-                <InputGroup className="h-7">
-                  <InputGroupInput
-                    type="password"
-                    autoComplete="off"
-                    placeholder="ghp_… or fine-grained token (Contents: Read)"
-                    value={tokenDraft}
-                    onChange={(e) => setTokenDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        onSaveGitHubToken(tokenDraft.trim())
-                        setTokenDraft("")
-                        setShowTokenField(false)
-                      }
-                    }}
-                  />
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      variant="secondary"
-                      onClick={() => {
-                        onSaveGitHubToken(tokenDraft.trim())
-                        setTokenDraft("")
-                        setShowTokenField(false)
-                      }}
-                    >
-                      Save
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                </InputGroup>
-              ) : (
-                <p className="text-[11px] text-muted-foreground">
-                  Stored encrypted in %AppData%\\Latch (never in config.json).
-                </p>
-              )}
-            </div>
           </section>
 
           <section className="space-y-1">
@@ -297,64 +352,68 @@ export function AboutDialog({
 
           <Separator />
 
-          <section className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-medium text-foreground">
-                <HeartHandshakeIcon className="size-3.5 text-muted-foreground" />
-                Support Latch
-              </div>
-              <div className="flex items-center gap-1">
-                {hasSavedDonateUrl && !editingDonate ? (
-                  <Button size="xs" onClick={onOpenDonate}>
-                    <ExternalLinkIcon data-icon="inline-start" />
-                    {general.donateLabel || "Donate"}
-                  </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => {
-                    setUrlDraft(general.donateUrl)
-                    setEditingDonate((v) => !v)
-                  }}
-                >
-                  <PencilIcon />
-                  <span className="sr-only">Edit support URL</span>
-                </Button>
-              </div>
+          <section className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => onOpenSupportLink("supportGuide")}
+              >
+                <LifeBuoyIcon data-icon="inline-start" />
+                Support guide
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => onOpenSupportLink("bugReport")}
+              >
+                <BugIcon data-icon="inline-start" />
+                Report a bug
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => onOpenSupportLink("featureRequest")}
+              >
+                <LightbulbIcon data-icon="inline-start" />
+                Feature request
+              </Button>
             </div>
-            {editingDonate ? (
-              <InputGroup className="h-7">
-                <InputGroupInput
-                  placeholder="https://github.com/sponsors/..."
-                  value={urlDraft}
-                  onChange={(e) => setUrlDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      onSaveDonateUrl(urlDraft.trim())
-                      setEditingDonate(false)
-                    }
-                  }}
-                />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    variant="secondary"
-                    onClick={() => {
-                      onSaveDonateUrl(urlDraft.trim())
-                      setEditingDonate(false)
-                    }}
-                  >
-                    Save
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-            ) : (
-              <p className="text-muted-foreground">
-                Optional sponsor link for supporting ongoing development.
-              </p>
-            )}
+
+            <div className="flex items-center justify-between gap-3 rounded-md border border-primary/25 bg-primary/[0.06] px-3 py-2">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5 font-medium text-foreground">
+                  <HeartIcon className="size-3.5 text-primary" />
+                  {general.donateLabel || "Sponsor Latch"}
+                </div>
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Free &amp; open-source MIT software. Support ongoing builds on
+                  GitHub Sponsors.
+                </p>
+              </div>
+              <Button
+                size="xs"
+                onClick={() => onOpenSupportLink("sponsor")}
+                className="shrink-0 shadow-2xs"
+              >
+                <HeartIcon data-icon="inline-start" />
+                Sponsor
+              </Button>
+            </div>
           </section>
-        </div>
+        </DialogBody>
+
+        <footer className="-mx-6 -mb-6 shrink-0 border-t bg-muted/25 px-6 py-2.5 text-center text-[11px] text-muted-foreground">
+          {publisher.copyright} ·{" "}
+          <a
+            className="underline-offset-2 hover:text-foreground hover:underline"
+            href="https://github.com/MattrAus/latch/blob/main/LICENSE"
+            target="_blank"
+            rel="noreferrer"
+          >
+            MIT License
+          </a>
+        </footer>
       </DialogContent>
     </Dialog>
   )

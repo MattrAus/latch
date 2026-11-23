@@ -8,11 +8,14 @@ import {
   type PointerEvent,
 } from "react"
 import {
+  BugIcon,
   CircleHelpIcon,
-  ExternalLinkIcon,
   FolderOpenIcon,
+  HeartIcon,
   InfoIcon,
   KeyboardIcon,
+  LifeBuoyIcon,
+  LightbulbIcon,
   MonitorIcon,
   MoonIcon,
   OctagonXIcon,
@@ -26,6 +29,12 @@ import { MonitorStudio } from "@/components/latch/monitor-studio"
 import { PresetGallery } from "@/components/latch/preset-gallery"
 import { RulesPanel } from "@/components/latch/rules-panel"
 import { ShortcutsSettingsPanel } from "@/components/latch/shortcuts-settings-panel"
+import {
+  resolveUpdateBannerState,
+  TitlebarUpdatePill,
+  UpdateBanner,
+} from "@/components/latch/update-banner"
+import { UpdateRestartDialog } from "@/components/latch/update-restart-dialog"
 import { WelcomeDialog } from "@/components/latch/welcome-dialog"
 import { useTheme, type Theme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
@@ -111,6 +120,12 @@ export function App() {
   const [prefsOpen, setPrefsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [bannerDismissedKey, setBannerDismissedKey] = useState<string | null>(
+    null
+  )
+  const [restartDialogVersion, setRestartDialogVersion] = useState<
+    string | null
+  >(null)
 
   const headerDragOriginRef = useRef<{
     pointerId: number
@@ -181,9 +196,18 @@ export function App() {
     []
   )
 
-  const hasDonateUrl =
-    state.general.donateUrl.startsWith("https://") ||
-    state.general.donateUrl.startsWith("http://")
+  const updateMode = resolveUpdateBannerState(state.updates)
+  const updateTargetVersion =
+    state.updates.readyToRestartVersion ?? state.updates.pendingVersion ?? ""
+  const activeUpdateKey =
+    updateMode === "none" ? null : `${updateMode}:${updateTargetVersion}`
+  const showUpdateBanner =
+    updateMode !== "none" && bannerDismissedKey !== activeUpdateKey
+
+  const requestUpdateRestart = useCallback((version: string) => {
+    setAboutOpen(false)
+    setRestartDialogVersion(version)
+  }, [])
 
   useEffect(() => {
     const unsubscribe = subscribeHostEvents((evt) => {
@@ -212,13 +236,21 @@ export function App() {
               toast.error(evt.message)
               break
             case "info":
-              toast(evt.message)
+              toast.info(evt.message)
               break
             default: {
               const _exhaustiveLevel: never = evt.level
               void _exhaustiveLevel
             }
           }
+          break
+        case "updateAvailable":
+          setBannerDismissedKey(null)
+          break
+        case "updateReadyToRestart":
+          setBannerDismissedKey(null)
+          setAboutOpen(false)
+          setRestartDialogVersion(evt.version)
           break
         case "exePicked":
         case "shortcutCapture":
@@ -915,18 +947,24 @@ export function App() {
                           variant="ghost"
                           size="icon-sm"
                           aria-label="Help"
-                          className="size-7 text-muted-foreground hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
+                          className="relative size-7 text-muted-foreground hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
                         />
                       }
                     />
                   }
                 >
                   <CircleHelpIcon className="size-3.5" />
+                  {updateMode !== "none" ? (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-primary ring-2 ring-card"
+                    />
+                  ) : null}
                 </TooltipTrigger>
                 <TooltipContent side="bottom">Help</TooltipContent>
               </Tooltip>
 
-              <DropdownMenuContent align="start" className="min-w-48">
+              <DropdownMenuContent align="start" className="min-w-52">
                 <DropdownMenuGroup>
                   <DropdownMenuItem
                     onClick={() => {
@@ -935,7 +973,12 @@ export function App() {
                     }}
                   >
                     <InfoIcon />
-                    About Latch
+                    <span className="flex-1">About Latch</span>
+                    {updateTargetVersion ? (
+                      <span className="rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[10px] font-semibold text-primary">
+                        v{updateTargetVersion}
+                      </span>
+                    ) : null}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => sendCommand({ type: "openConfigFolder" })}
@@ -944,21 +987,75 @@ export function App() {
                     Open config folder
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
-                {hasDonateUrl ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem
-                        onClick={() => sendCommand({ type: "openDonate" })}
-                      >
-                        <ExternalLinkIcon />
-                        {state.general.donateLabel || "Support Latch"}
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </>
-                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      sendCommand({
+                        type: "openSupportLink",
+                        target: "supportGuide",
+                      })
+                    }
+                  >
+                    <LifeBuoyIcon />
+                    Support guide
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      sendCommand({
+                        type: "openSupportLink",
+                        target: "bugReport",
+                      })
+                    }
+                  >
+                    <BugIcon />
+                    Report a bug…
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      sendCommand({
+                        type: "openSupportLink",
+                        target: "featureRequest",
+                      })
+                    }
+                  >
+                    <LightbulbIcon />
+                    Request a feature…
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      sendCommand({
+                        type: "openSupportLink",
+                        target: "sponsor",
+                      })
+                    }
+                  >
+                    <HeartIcon className="text-primary" />
+                    {state.general.donateLabel || "Sponsor Latch"}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {updateMode !== "none" && !showUpdateBanner ? (
+              <TitlebarUpdatePill
+                updates={state.updates}
+                className="ml-1"
+                onClick={() => {
+                  if (
+                    updateMode === "ready" &&
+                    state.updates.readyToRestartVersion
+                  ) {
+                    requestUpdateRestart(state.updates.readyToRestartVersion)
+                  } else {
+                    setBannerDismissedKey(null)
+                  }
+                }}
+              />
+            ) : null}
 
             {state.pinnedHwnd ? (
               <Tooltip>
@@ -1102,6 +1199,23 @@ export function App() {
         </div>
       </header>
 
+      {showUpdateBanner ? (
+        <UpdateBanner
+          updates={state.updates}
+          onInstallUpdate={() => sendCommand({ type: "applyPendingUpdate" })}
+          onRequestRestart={requestUpdateRestart}
+          onOpenDetails={() => {
+            clearPresetPreview()
+            setAboutOpen(true)
+          }}
+          onDismiss={() => {
+            if (activeUpdateKey) {
+              setBannerDismissedKey(activeUpdateKey)
+            }
+          }}
+        />
+      ) : null}
+
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {renderMainView()}
       </main>
@@ -1146,24 +1260,34 @@ export function App() {
         isElevated={state.isElevated}
         general={state.general}
         updates={state.updates}
+        publisher={state.publisher}
         onOpenConfigFolder={() => sendCommand({ type: "openConfigFolder" })}
-        onOpenDonate={() => sendCommand({ type: "openDonate" })}
-        onSaveDonateUrl={(donateUrl) =>
-          sendCommand({ type: "saveDonateUrl", donateUrl })
+        onOpenSupportLink={(target) =>
+          sendCommand({ type: "openSupportLink", target })
         }
         onCheckForUpdates={() => sendCommand({ type: "checkForUpdates" })}
         onApplyPendingUpdate={() =>
           sendCommand({ type: "applyPendingUpdate" })
         }
-        onSaveGitHubToken={(token) =>
-          sendCommand({ type: "saveGitHubToken", token })
-        }
+        onRequestRestart={requestUpdateRestart}
         onSaveUpdateSettings={(githubRepoUrl, checkOnStartup) =>
           sendCommand({
             type: "saveUpdateSettings",
             githubRepoUrl,
             checkOnStartup,
           })
+        }
+      />
+
+      <UpdateRestartDialog
+        version={restartDialogVersion}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRestartDialogVersion(null)
+          }
+        }}
+        onConfirmRestart={() =>
+          sendCommand({ type: "confirmRestartForUpdate" })
         }
       />
     </div>
