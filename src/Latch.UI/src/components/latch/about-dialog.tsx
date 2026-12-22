@@ -78,9 +78,9 @@ export function AboutDialog({
     downloadProgress,
     updates.pendingSizeBytes
   )
-  const isLatestMessage = updates.lastCheckMessage
-    .toLowerCase()
-    .startsWith("you're on the latest")
+  const lastCheckLower = updates.lastCheckMessage.toLowerCase()
+  const isLatestMessage = lastCheckLower.startsWith("you're on the latest")
+  const isPrivateFeedMessage = lastCheckLower.startsWith("updates aren't public yet")
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -240,15 +240,20 @@ export function AboutDialog({
                 ) : null}
               </div>
             ) : updates.lastCheckMessage ? (
-              <div className="flex items-center gap-1.5 text-muted-foreground">
+              <div className="flex items-start gap-1.5 text-muted-foreground">
                 {isLatestMessage ? (
-                  <CheckCircle2Icon className="size-3.5 shrink-0 text-primary" />
+                  <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-primary" />
                 ) : null}
-                <span>{updates.lastCheckMessage}</span>
+                <span>
+                  {isPrivateFeedMessage
+                    ? "In-app updates start after the first public release. Until then, install newer builds from a local Setup package."
+                    : updates.lastCheckMessage}
+                </span>
               </div>
             ) : (
               <p className="text-muted-foreground">
-                Checks official GitHub Releases for new Velopack updates.
+                Checks GitHub Releases for updates. While the repo stays private,
+                this stays quiet until the first public release.
               </p>
             )}
 

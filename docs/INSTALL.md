@@ -93,7 +93,8 @@ For **Debug** builds only, maintainers can exercise private or pre-release GitHu
 | --- | --- |
 | “Install Latch with the Velopack setup exe…” | You’re running an unpackaged debug build; use the Setup exe |
 | SmartScreen / unrecognized app | Expected while unsigned — download from official Releases only |
-| Rate limit / 404 on check | Confirm `MattrAus/latch` is public (or set `LATCH_GITHUB_TOKEN` in a Debug build) |
+| About shows “Updates aren't public yet” | Expected while `MattrAus/latch` is private. Release packs never embed a token. Debug builds can set `LATCH_GITHUB_TOKEN` for private feed testing. Public in-app updates start with the first full public release. |
+| Rate limit on check | Wait and retry. Confirm the machine can reach `api.github.com`. |
 | CI `vpk download` fails on first release | Expected — workflow uses `continue-on-error`; deltas appear from the second release |
 | Every Alt+Win shortcut “unavailable” in Shortcuts | Exit duplicate Latch instances in the tray, then rebind in **Shortcuts** (stored in `config.json` → `shortcuts`) |
 

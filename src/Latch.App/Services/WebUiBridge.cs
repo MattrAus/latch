@@ -1702,6 +1702,10 @@ public sealed class WebUiBridge
         {
             PushToast("error", _statusText);
         }
+        else if (LatchUpdateService.IsExpectedUnavailableFeed(message))
+        {
+            PushToast("info", _statusText);
+        }
         else if (message.StartsWith("You're on the latest", StringComparison.OrdinalIgnoreCase))
         {
             PushToast("success", _statusText);
