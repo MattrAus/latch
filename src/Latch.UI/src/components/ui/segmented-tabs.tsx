@@ -64,7 +64,7 @@ export function SegmentedTabs<T extends string>({
       onKeyDown={handleKeyDown}
       onMouseLeave={() => setHoveredValue(null)}
       className={cn(
-        "relative inline-flex h-8 items-center gap-0.5",
+        "relative inline-flex h-7 items-center gap-0.5 rounded-lg border border-border/80 bg-muted/45 p-0.5",
         className
       )}
     >
@@ -85,17 +85,17 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onValueChange(item.value)}
             onMouseEnter={() => setHoveredValue(item.value)}
             className={cn(
-              "relative z-10 inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-sm font-normal whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative z-10 inline-flex h-6 items-center gap-1.5 rounded-[6px] px-2.5 text-xs whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isActive
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground"
+                ? "font-semibold text-foreground"
+                : "font-medium text-muted-foreground hover:text-foreground"
             )}
           >
             {isHovered && !isActive ? (
               <motion.span
                 layoutId={`${layoutGroupId}-hover`}
                 transition={{ type: "spring", stiffness: 520, damping: 40 }}
-                className="pointer-events-none absolute inset-0 -z-10 rounded-[4px] bg-foreground/[0.04]"
+                className="pointer-events-none absolute inset-0 -z-10 rounded-[6px] bg-foreground/[0.04]"
               />
             ) : null}
 
@@ -103,8 +103,10 @@ export function SegmentedTabs<T extends string>({
               <motion.span
                 layoutId={`${layoutGroupId}-active`}
                 transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                className="pointer-events-none absolute inset-0 -z-10 rounded-[4px] bg-foreground/[0.06]"
-              />
+                className="pointer-events-none absolute inset-0 -z-10 rounded-[6px] border border-border/80 bg-background shadow-2xs"
+              >
+                <span className="absolute inset-x-2.5 -bottom-px h-[2px] rounded-full bg-primary" />
+              </motion.span>
             ) : null}
 
             {item.icon ? (

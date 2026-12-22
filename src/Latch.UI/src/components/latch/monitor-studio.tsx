@@ -1,6 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { EyeIcon, LayoutGridIcon, PinIcon, Undo2Icon } from "lucide-react"
-import { AppIconBadge } from "@/components/latch/app-icon"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react"
+import {
+  EyeIcon,
+  GripVerticalIcon,
+  LayoutGridIcon,
+  PinIcon,
+  PinOffIcon,
+  Undo2Icon,
+  WandSparklesIcon,
+} from "lucide-react"
+import {
+  AppIconBadge,
+  isLatchSelfExecutable,
+} from "@/components/latch/app-icon"
 import {
   arrangeMonitorsLikeWindows,
   sortMonitorsSpatially,
@@ -36,7 +54,13 @@ interface MonitorStudioProps {
   previewPresetName?: string | null
   previewZones?: ZoneDto[] | null
   onSelectMonitor: (key: string) => void
-  onSnapWindowToZone: (hwnd: string, zoneIndex: number) => void
+  onSnapWindowToZone: (
+    hwnd: string,
+    zoneIndex: number,
+    forceBorderless?: boolean
+  ) => void
+  onStopForcing?: () => void
+  onCreateRuleForExe?: (exeName: string) => void
   onUnlatchWindow?: (hwnd: string) => void
   onHoverZone: (zoneIndex: number | null) => void
   onFlash: () => void
@@ -54,6 +78,12 @@ interface ZoneAppRowFit {
 interface ZonePickerTarget {
   monitorKey: string
   zoneIndex: number
+}
+
+interface DraggedStageWindow {
+  hwnd: string
+  sourceMonitorKey: string
+  sourceZoneIndex: number
 }
 
 const ZONE_APP_ROW_MAX = 6
@@ -162,6 +192,7 @@ function displayName(monitor: MonitorDto, index: number): string {
 interface MonitorBezelProps {
   monitor: MonitorDto
   displayIndex: number
+  showDisplayOrdinal: boolean
   width: number
   height: number
   isSelected: boolean
@@ -171,16 +202,33 @@ interface MonitorBezelProps {
   pickerWindows: OpenWindowDto[]
   highlightedZoneIndex: number | null
   zonePicker: ZonePickerTarget | null
+  draggedWindow: DraggedStageWindow | null
+  dropTarget: ZonePickerTarget | null
   onSelect: () => void
   onZonePickerChange: (target: ZonePickerTarget | null) => void
   onHoverZone: (zoneIndex: number | null) => void
-  onSnapWindowToZone: (hwnd: string, zoneIndex: number) => void
+  onDragStartWindow: (dragged: DraggedStageWindow) => void
+  onDragEndWindow: () => void
+  onDropTargetChange: (target: ZonePickerTarget | null) => void
+  onDropWindowToZone: (
+    hwnd: string,
+    targetMonitorKey: string,
+    zoneIndex: number
+  ) => void
+  onSnapWindowToZone: (
+    hwnd: string,
+    zoneIndex: number,
+    forceBorderless?: boolean
+  ) => void
+  onStopForcing?: () => void
+  onCreateRuleForExe?: (exeName: string) => void
   onUnlatchWindow: (hwnd: string) => void
 }
 
 function MonitorBezel({
   monitor,
   displayIndex,
+  showDisplayOrdinal,
   width,
   height,
   isSelected,
@@ -190,10 +238,18 @@ function MonitorBezel({
   pickerWindows,
   highlightedZoneIndex,
   zonePicker,
+  draggedWindow,
+  dropTarget,
   onSelect,
   onZonePickerChange,
   onHoverZone,
+  onDragStartWindow,
+  onDragEndWindow,
+  onDropTargetChange,
+  onDropWindowToZone,
   onSnapWindowToZone,
+  onStopForcing,
+  onCreateRuleForExe,
   onUnlatchWindow,
 }: MonitorBezelProps) {
   const label = displayName(monitor, displayIndex)
@@ -202,9 +258,16 @@ function MonitorBezel({
   const screenHeight = Math.max(1, height - 12)
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          onSelect()
+        }
+      }}
       aria-pressed={isSelected}
       aria-label={label}
       title={`${label} · ${monitor.boundsWidth ?? monitor.width}×${monitor.boundsHeight ?? monitor.height}`}
@@ -218,18 +281,20 @@ function MonitorBezel({
             : "border-foreground/15 bg-muted/35 hover:border-foreground/30"
       )}
     >
-      {/* Windows-style display index */}
-      <span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute top-2 left-2 z-20 inline-flex size-6 items-center justify-center rounded-md font-mono text-[12px] font-semibold tabular-nums shadow-xs",
-          isSelected
-            ? "bg-primary text-primary-foreground"
-            : "border border-border/80 bg-background/90 text-foreground"
-        )}
-      >
-        {numberLabel}
-      </span>
+      {/* Multi-monitor display badge docked on bottom bezel chin so it never collides with Zone 1 */}
+      {showDisplayOrdinal ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute -bottom-2.5 left-1/2 z-20 inline-flex h-5 -translate-x-1/2 items-center gap-1 rounded-full border px-2 font-mono text-[10.5px] font-semibold tabular-nums shadow-xs",
+            isSelected
+              ? "border-primary/60 bg-primary text-primary-foreground"
+              : "border-border bg-card text-foreground/85"
+          )}
+        >
+          <span>Display {numberLabel}</span>
+        </span>
+      ) : null}
 
       <div
         className="relative size-full overflow-hidden rounded-[6px] border border-border/80 bg-background/95"
@@ -253,9 +318,15 @@ function MonitorBezel({
               isSelected &&
               !isPreviewing &&
               highlightedZoneIndex === zone.index
+            const isDropTarget =
+              dropTarget?.monitorKey === monitor.key &&
+              dropTarget.zoneIndex === zone.index &&
+              (draggedWindow?.sourceMonitorKey !== monitor.key ||
+                draggedWindow.sourceZoneIndex !== zone.index)
             const showDimsAtRest =
               isPreviewing || (widthPct >= 20 && heightPct >= 32)
-            const showZoneDetail = isExternallyHighlighted || isPickerOpen
+            const showZoneDetail =
+              isExternallyHighlighted || isPickerOpen || isDropTarget
             const appRowFit = fitZoneAppRows(
               zoneAppListAvailableHeight(screenHeight, heightPct),
               occupants.length
@@ -329,6 +400,43 @@ function MonitorBezel({
                         e.stopPropagation()
                         onSelect()
                       }}
+                      onDragOver={(e: DragEvent<HTMLButtonElement>) => {
+                        if (!draggedWindow) return
+                        e.preventDefault()
+                        e.dataTransfer.dropEffect = "move"
+                        if (
+                          dropTarget?.monitorKey !== monitor.key ||
+                          dropTarget.zoneIndex !== zone.index
+                        ) {
+                          onDropTargetChange({
+                            monitorKey: monitor.key,
+                            zoneIndex: zone.index,
+                          })
+                        }
+                      }}
+                      onDragLeave={(e: DragEvent<HTMLButtonElement>) => {
+                        if (
+                          !e.currentTarget.contains(
+                            e.relatedTarget as Node | null
+                          ) &&
+                          dropTarget?.monitorKey === monitor.key &&
+                          dropTarget.zoneIndex === zone.index
+                        ) {
+                          onDropTargetChange(null)
+                        }
+                      }}
+                      onDrop={(e: DragEvent<HTMLButtonElement>) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        const hwnd =
+                          draggedWindow?.hwnd ||
+                          e.dataTransfer.getData("text/plain")
+                        onDropTargetChange(null)
+                        onDragEndWindow()
+                        if (hwnd) {
+                          onDropWindowToZone(hwnd, monitor.key, zone.index)
+                        }
+                      }}
                       style={{
                         left: `${leftPct}%`,
                         top: `${topPct}%`,
@@ -342,9 +450,11 @@ function MonitorBezel({
                   <div
                     className={cn(
                       "relative flex size-full flex-col justify-between overflow-hidden rounded-[5px] border p-2 transition-all duration-150",
-                      isExternallyHighlighted || isPickerOpen
-                        ? "border-primary bg-primary/[0.11] ring-1 ring-primary/35"
-                        : "border-border/90 bg-muted/30 group-hover/zone:border-primary/75 group-hover/zone:bg-primary/[0.08] group-focus-visible/zone:border-primary group-focus-visible/zone:ring-2 group-focus-visible/zone:ring-ring/50"
+                      isDropTarget
+                        ? "border-dashed border-primary bg-primary/[0.16] ring-2 ring-primary/45"
+                        : isExternallyHighlighted || isPickerOpen
+                          ? "border-primary bg-primary/[0.11] ring-1 ring-primary/35"
+                          : "border-border/90 bg-muted/30 group-hover/zone:border-primary/75 group-hover/zone:bg-primary/[0.08] group-focus-visible/zone:border-primary group-focus-visible/zone:ring-2 group-focus-visible/zone:ring-ring/50"
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -382,33 +492,60 @@ function MonitorBezel({
                           appRowDensity.listClass
                         )}
                       >
-                        {visibleOccupants.map((win) => (
-                          <div
-                            key={win.hwnd}
-                            className={appRowDensity.rowClass}
-                          >
-                            <AppIconBadge
-                              iconDataUrl={win.iconDataUrl}
-                              appName={win.appName || win.title}
-                              exeName={win.exeName}
-                              size={appRowDensity.icon}
-                              monogramFallback
-                            />
-                            <span className="min-w-0 flex-1 truncate font-semibold">
-                              {win.appName?.trim() || win.title}
-                            </span>
-                            {win.isPinned ? (
-                              <PinIcon
-                                className={cn(
-                                  "shrink-0 text-primary",
-                                  appRowFit.density === "dense"
-                                    ? "size-3"
-                                    : "size-3.5"
-                                )}
+                        {visibleOccupants.map((win) => {
+                          const isBeingDragged =
+                            draggedWindow?.hwnd === win.hwnd
+                          return (
+                            <div
+                              key={win.hwnd}
+                              draggable
+                              onDragStart={(e) => {
+                                e.stopPropagation()
+                                onZonePickerChange(null)
+                                e.dataTransfer.effectAllowed = "move"
+                                e.dataTransfer.setData("text/plain", win.hwnd)
+                                onDragStartWindow({
+                                  hwnd: win.hwnd,
+                                  sourceMonitorKey: monitor.key,
+                                  sourceZoneIndex: zone.index,
+                                })
+                              }}
+                              onDragEnd={() => {
+                                onDropTargetChange(null)
+                                onDragEndWindow()
+                              }}
+                              title={`${win.appName?.trim() || win.title} — drag to move to another zone, or click for options`}
+                              className={cn(
+                                appRowDensity.rowClass,
+                                "group/app cursor-grab transition-opacity active:cursor-grabbing",
+                                isBeingDragged && "opacity-45"
+                              )}
+                            >
+                              <AppIconBadge
+                                iconDataUrl={win.iconDataUrl}
+                                appName={win.appName || win.title}
+                                exeName={win.exeName}
+                                size={appRowDensity.icon}
+                                monogramFallback
                               />
-                            ) : null}
-                          </div>
-                        ))}
+                              <span className="min-w-0 flex-1 truncate font-semibold">
+                                {win.appName?.trim() || win.title}
+                              </span>
+                              {win.isPinned ? (
+                                <PinIcon
+                                  className={cn(
+                                    "shrink-0 text-primary",
+                                    appRowFit.density === "dense"
+                                      ? "size-3"
+                                      : "size-3.5"
+                                  )}
+                                />
+                              ) : (
+                                <GripVerticalIcon className="size-3 shrink-0 text-muted-foreground/0 transition-colors group-hover/app:text-muted-foreground/70" />
+                              )}
+                            </div>
+                          )
+                        })}
                         {occupantOverflow > 0 ? (
                           <span className={appRowDensity.moreClass}>
                             +{occupantOverflow} more
@@ -421,12 +558,12 @@ function MonitorBezel({
                       <span
                         className={cn(
                           "max-w-full truncate text-[10px] font-medium text-primary transition-opacity duration-150",
-                          isExternallyHighlighted
+                          isDropTarget || isExternallyHighlighted
                             ? "opacity-100"
                             : "opacity-0 group-hover/zone:opacity-100"
                         )}
                       >
-                        Pick an app…
+                        {isDropTarget ? "Drop to move here" : "Pick an app…"}
                       </span>
                       {zone.aspect && widthPct >= 26 ? (
                         <span
@@ -446,15 +583,20 @@ function MonitorBezel({
                 <PopoverContent
                   align="start"
                   side="bottom"
-                  className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden p-0"
+                  className="w-[21.5rem] max-w-[calc(100vw-2rem)] overflow-hidden p-0"
                 >
                   <PopoverHeader className="border-b px-3 py-2">
-                    <PopoverTitle className="text-sm">
-                      Zone {zone.index + 1}
-                    </PopoverTitle>
+                    <div className="flex items-center justify-between gap-2">
+                      <PopoverTitle className="text-sm">
+                        Zone {zone.index + 1}
+                      </PopoverTitle>
+                      <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {zone.width} × {zone.height}
+                      </span>
+                    </div>
                     <PopoverDescription className="text-xs">
                       {occupants.length > 0
-                        ? "Restore latched windows or snap another window here"
+                        ? "Manage latched windows or snap another window here"
                         : "Soft-snap an open window into this zone"}
                     </PopoverDescription>
                   </PopoverHeader>
@@ -465,47 +607,124 @@ function MonitorBezel({
                         Latched in Zone {zone.index + 1}
                       </p>
                       <div className="flex flex-col gap-1">
-                        {occupants.map((win) => (
-                          <div
-                            key={`occ-${win.hwnd}`}
-                            className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border/75 bg-background px-2 py-1 text-[12.5px] shadow-2xs"
-                          >
-                            <div className="flex min-w-0 flex-1 items-center gap-2">
-                              <AppIconBadge
-                                iconDataUrl={win.iconDataUrl}
-                                appName={win.appName || win.title}
-                                exeName={win.exeName}
-                                size="sm"
-                              />
-                              <span
-                                className="min-w-0 flex-1 truncate font-medium"
-                                title={win.title}
-                              >
-                                {win.title}
-                              </span>
-                              {win.isPinned ? (
-                                <PinIcon
-                                  className="size-3 shrink-0 text-primary"
-                                  aria-label="Pinned borderless"
-                                />
-                              ) : null}
-                            </div>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              onClick={() => {
-                                onUnlatchWindow(win.hwnd)
-                                onZonePickerChange(null)
-                              }}
-                              title="Restore window to its size before latching"
-                              className="h-6 shrink-0 gap-1 px-2 text-xs"
+                        {occupants.map((win) => {
+                          const canCreateRule =
+                            Boolean(onCreateRuleForExe) &&
+                            Boolean(win.exeName) &&
+                            !isLatchSelfExecutable(win.exeName)
+
+                          return (
+                            <div
+                              key={`occ-${win.hwnd}`}
+                              className="flex min-w-0 items-center justify-between gap-1.5 rounded-md border border-border/75 bg-background px-2 py-1 text-[12.5px] shadow-2xs"
                             >
-                              <Undo2Icon className="size-3" />
-                              Unlatch
-                            </Button>
-                          </div>
-                        ))}
+                              <div className="flex min-w-0 flex-1 items-center gap-2">
+                                <AppIconBadge
+                                  iconDataUrl={win.iconDataUrl}
+                                  appName={win.appName || win.title}
+                                  exeName={win.exeName}
+                                  size="sm"
+                                />
+                                <span
+                                  className="min-w-0 flex-1 truncate font-medium"
+                                  title={win.title}
+                                >
+                                  {win.title}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <Button
+                                        type="button"
+                                        variant={
+                                          win.isPinned ? "secondary" : "ghost"
+                                        }
+                                        size="icon-xs"
+                                        aria-label={
+                                          win.isPinned
+                                            ? "Stop forcing borderless"
+                                            : `Force borderless in Zone ${zone.index + 1}`
+                                        }
+                                        onClick={() => {
+                                          if (win.isPinned) {
+                                            onStopForcing?.()
+                                          } else {
+                                            onSelect()
+                                            onSnapWindowToZone(
+                                              win.hwnd,
+                                              zone.index,
+                                              true
+                                            )
+                                          }
+                                          onZonePickerChange(null)
+                                        }}
+                                        className={cn(
+                                          "size-6",
+                                          win.isPinned
+                                            ? "border border-primary/35 bg-primary/15 text-primary hover:bg-primary/25"
+                                            : "text-muted-foreground hover:text-foreground"
+                                        )}
+                                      />
+                                    }
+                                  >
+                                    {win.isPinned ? (
+                                      <PinOffIcon className="size-3" />
+                                    ) : (
+                                      <PinIcon className="size-3" />
+                                    )}
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    {win.isPinned
+                                      ? "Stop forcing borderless"
+                                      : `Force borderless in Zone ${zone.index + 1}`}
+                                  </TooltipContent>
+                                </Tooltip>
+
+                                {canCreateRule ? (
+                                  <Tooltip>
+                                    <TooltipTrigger
+                                      render={
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-xs"
+                                          aria-label={`Create launch rule for ${win.appName || win.exeName}`}
+                                          onClick={() => {
+                                            onZonePickerChange(null)
+                                            onCreateRuleForExe?.(win.exeName)
+                                          }}
+                                          className="size-6 text-muted-foreground hover:text-foreground"
+                                        />
+                                      }
+                                    >
+                                      <WandSparklesIcon className="size-3" />
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      Always open here (Launch Rule…)
+                                    </TooltipContent>
+                                  </Tooltip>
+                                ) : null}
+
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => {
+                                    onUnlatchWindow(win.hwnd)
+                                    onZonePickerChange(null)
+                                  }}
+                                  title="Restore window to its size before latching"
+                                  className="h-6 shrink-0 gap-1 px-2 text-xs"
+                                >
+                                  <Undo2Icon className="size-3" />
+                                  Unlatch
+                                </Button>
+                              </div>
+                            </div>
+                          )
+                        })}
                       </div>
                     </div>
                   ) : null}
@@ -576,7 +795,7 @@ function MonitorBezel({
             )
           })}
       </div>
-    </button>
+    </div>
   )
 }
 
@@ -589,6 +808,8 @@ export function MonitorStudio({
   previewZones = null,
   onSelectMonitor,
   onSnapWindowToZone,
+  onStopForcing,
+  onCreateRuleForExe,
   onUnlatchWindow,
   onHoverZone,
   onFlash,
@@ -596,6 +817,9 @@ export function MonitorStudio({
   layoutRibbon,
 }: MonitorStudioProps) {
   const [zonePicker, setZonePicker] = useState<ZonePickerTarget | null>(null)
+  const [draggedWindow, setDraggedWindow] =
+    useState<DraggedStageWindow | null>(null)
+  const [dropTarget, setDropTarget] = useState<ZonePickerTarget | null>(null)
 
   const stageWellRef = useRef<HTMLDivElement | null>(null)
   const [wellWidth, setWellWidth] = useState<number>(() =>
@@ -684,6 +908,25 @@ export function MonitorStudio({
       onUnlatchWindow(hwnd)
     } else {
       sendCommand({ type: "unlatchWindow", hwnd })
+    }
+  }
+
+  const handleDropWindowToZone = (
+    hwnd: string,
+    targetMonitorKey: string,
+    zoneIndex: number
+  ) => {
+    if (targetMonitorKey === selectedMonitor.key) {
+      onSnapWindowToZone(hwnd, zoneIndex, false)
+    } else {
+      onSelectMonitor(targetMonitorKey)
+      sendCommand({
+        type: "snapWindowToZone",
+        hwnd,
+        monitorKey: targetMonitorKey,
+        zoneIndex,
+        forceBorderless: false,
+      })
     }
   }
 
@@ -795,7 +1038,10 @@ export function MonitorStudio({
             onEditZones()
           }
         }}
-        className="stage-dot-grid relative flex w-full shrink-0 flex-col items-center justify-center bg-muted/15 px-4 py-3 sm:px-6 sm:py-4"
+        className={cn(
+          "stage-dot-grid relative flex w-full shrink-0 flex-col items-center justify-center bg-muted/15 px-4 sm:px-6",
+          orderedMonitors.length > 1 ? "pt-3 pb-6 sm:pt-4 sm:pb-7" : "py-3 sm:py-4"
+        )}
       >
         <div
           role="group"
@@ -829,6 +1075,7 @@ export function MonitorStudio({
                 <MonitorBezel
                   monitor={monitor}
                   displayIndex={idx}
+                  showDisplayOrdinal={orderedMonitors.length > 1}
                   width={placement.width}
                   height={placement.height}
                   isSelected={isSelected}
@@ -842,10 +1089,18 @@ export function MonitorStudio({
                     isSelected ? highlightedZoneIndex : null
                   }
                   zonePicker={zonePicker}
+                  draggedWindow={draggedWindow}
+                  dropTarget={dropTarget}
                   onSelect={() => onSelectMonitor(monitor.key)}
                   onZonePickerChange={setZonePicker}
                   onHoverZone={onHoverZone}
+                  onDragStartWindow={setDraggedWindow}
+                  onDragEndWindow={() => setDraggedWindow(null)}
+                  onDropTargetChange={setDropTarget}
+                  onDropWindowToZone={handleDropWindowToZone}
                   onSnapWindowToZone={onSnapWindowToZone}
+                  onStopForcing={onStopForcing}
+                  onCreateRuleForExe={onCreateRuleForExe}
                   onUnlatchWindow={handleUnlatch}
                 />
               </div>

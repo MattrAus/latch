@@ -169,6 +169,9 @@ export function PresetGallery({
   )
   const [activateSelection, setActivateSelection] =
     useState<AppPickerSelection | null>(null)
+  const [galleryFilter, setGalleryFilter] = useState<
+    "all" | "custom" | "compact" | "dense"
+  >("all")
 
   const dwellTimerRef = useRef<number | null>(null)
   const activePreviewRef = useRef<boolean>(false)
@@ -248,6 +251,28 @@ export function PresetGallery({
 
     return combined
   }, [presets, activePresetName, activeZones, monitorWidth, monitorHeight])
+
+  const customCount = useMemo(
+    () => orderedCards.filter((c) => c.isCustom || c.isAdHocActive).length,
+    [orderedCards]
+  )
+
+  const filteredCards = useMemo(() => {
+    switch (galleryFilter) {
+      case "all":
+        return orderedCards
+      case "custom":
+        return orderedCards.filter((c) => c.isCustom || c.isAdHocActive)
+      case "compact":
+        return orderedCards.filter((c) => c.zoneCount <= 3)
+      case "dense":
+        return orderedCards.filter((c) => c.zoneCount >= 4)
+      default: {
+        const _exhaustive: never = galleryFilter
+        return _exhaustive
+      }
+    }
+  }, [galleryFilter, orderedCards])
 
   const openCreateDialog = (suggestedName = "", fromActive = false) => {
     cancelDwellAndPreview()
@@ -428,13 +453,57 @@ export function PresetGallery({
         <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2.5 px-4 py-3 sm:px-5">
           {/* Section Header */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <h2 className="text-xs font-semibold tracking-tight text-foreground">
-                Layouts
-              </h2>
-              <span className="rounded-full bg-muted px-1.5 py-px font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
-                {presets.length}
-              </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-xs font-semibold tracking-tight text-foreground">
+                  Layouts
+                </h2>
+                <span className="rounded-full bg-muted px-1.5 py-px font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                  {presets.length}
+                </span>
+              </div>
+
+              {orderedCards.length > 6 ? (
+                <div
+                  role="group"
+                  aria-label="Filter layouts"
+                  className="inline-flex items-center gap-0.5 rounded-md border border-border/75 bg-muted/35 p-0.5"
+                >
+                  {(
+                    [
+                      { id: "all", label: "All", show: true },
+                      {
+                        id: "custom",
+                        label: `Custom (${customCount})`,
+                        show: customCount > 0,
+                      },
+                      { id: "compact", label: "1–3 zones", show: true },
+                      { id: "dense", label: "4+ zones", show: true },
+                    ] as const
+                  )
+                    .filter((tab) => tab.show)
+                    .map((tab) => {
+                      const selected = galleryFilter === tab.id
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setGalleryFilter(tab.id)}
+                          className={cn(
+                            "rounded-[4px] px-2 py-0.5 text-[11px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                            selected
+                              ? "bg-background text-foreground shadow-2xs"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {tab.label}
+                        </button>
+                      )
+                    })}
+                </div>
+              ) : null}
+
               {previewPresetName ? (
                 <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-dashed border-primary/45 bg-primary/[0.08] px-2 py-0.5 text-[11px] font-medium text-primary">
                   <EyeIcon className="size-3 shrink-0" />
@@ -445,58 +514,14 @@ export function PresetGallery({
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1">
-              <Button
-                variant="outline"
-                size="xs"
-                className="h-7 px-2 text-xs"
-                title="Export custom layouts (latch-layout/v1)"
-                onClick={() => sendCommand({ type: "exportLayouts" })}
-              >
-                <DownloadIcon className="size-3.5" />
-                Export
-              </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button
                       variant="outline"
                       size="xs"
-                      className="h-7 px-2 text-xs"
-                      title="Import layouts from file or clipboard"
-                    />
-                  }
-                >
-                  <UploadIcon className="size-3.5" />
-                  Import
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-[10.5rem]">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem
-                      onClick={() => importInputRef.current?.click()}
-                    >
-                      <UploadIcon className="size-3.5" />
-                      File…
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setPasteJson("")
-                        setPasteOpen(true)
-                      }}
-                    >
-                      <ClipboardPasteIcon className="size-3.5" />
-                      Paste
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      className="h-7 px-2 text-xs"
+                      className="h-7 px-2.5 text-xs"
                       title="Save or restore open windows in zones"
                     />
                   }
@@ -562,6 +587,7 @@ export function PresetGallery({
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
+
               <Button
                 variant="outline"
                 size="xs"
@@ -571,6 +597,50 @@ export function PresetGallery({
                 <PlusIcon data-icon="inline-start" />
                 New Layout
               </Button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Import or export layouts"
+                      title="Import or export layouts"
+                      className="size-7 text-muted-foreground hover:text-foreground"
+                    />
+                  }
+                >
+                  <MoreHorizontalIcon className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[12.5rem]">
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      onClick={() => importInputRef.current?.click()}
+                    >
+                      <UploadIcon className="size-3.5" />
+                      Import from JSON file…
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setPasteJson("")
+                        setPasteOpen(true)
+                      }}
+                    >
+                      <ClipboardPasteIcon className="size-3.5" />
+                      Paste layout JSON…
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      onClick={() => sendCommand({ type: "exportLayouts" })}
+                    >
+                      <DownloadIcon className="size-3.5" />
+                      Export custom layouts
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
             <input
               ref={importInputRef}
@@ -592,7 +662,7 @@ export function PresetGallery({
 
           {/* Container-Responsive Visual Layout Grid */}
           <div className="grid grid-cols-2 gap-2.5 @[520px]/layouts:grid-cols-3 @[740px]/layouts:grid-cols-4 @[960px]/layouts:grid-cols-5 @[1240px]/layouts:grid-cols-6">
-            {orderedCards.map((preset) => {
+            {filteredCards.map((preset) => {
               const cardKey = preset.isAdHocActive
                 ? `__adhoc_${preset.name}`
                 : preset.name
@@ -648,7 +718,7 @@ export function PresetGallery({
                     setOpenMenuCardKey(cardKey)
                   }}
                   className={cn(
-                    "group/preset relative flex flex-col gap-2 rounded-lg border p-2 transition-all duration-150",
+                    "group/preset relative flex flex-col gap-2 rounded-lg border p-2.5 transition-all duration-150",
                     isActive
                       ? "border-primary bg-primary/[0.08] shadow-2xs ring-1 ring-primary/30"
                       : isPreviewing
@@ -675,7 +745,7 @@ export function PresetGallery({
                   {/* Large, crisp proportional zone diagram */}
                   <div
                     className={cn(
-                      "pointer-events-none relative z-10 h-12 w-full overflow-hidden rounded-[6px] border p-1 transition-colors",
+                      "pointer-events-none relative z-10 h-14 w-full overflow-hidden rounded-[6px] border p-1 transition-colors",
                       isActive
                         ? "border-primary/45 bg-background/95"
                         : isPreviewing
@@ -926,18 +996,19 @@ export function PresetGallery({
               )
             })}
 
-            {/* Matching Visual + New Layout Tile */}
-            <button
-              type="button"
-              onPointerEnter={cancelDwellAndPreview}
-              onClick={() => openCreateDialog()}
-              className="group/new flex min-h-[82px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/85 bg-muted/15 p-2 text-muted-foreground transition-colors outline-none hover:border-primary/50 hover:bg-primary/[0.05] hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60"
-            >
-              <span className="inline-flex size-7 items-center justify-center rounded-md border border-border/80 bg-background/80 transition-colors group-hover/new:border-primary/40 group-hover/new:bg-primary/10 group-hover/new:text-primary">
-                <PlusIcon className="size-3.5" />
-              </span>
-              <span className="text-xs font-medium">New Layout</span>
-            </button>
+            {filteredCards.length === 0 ? (
+              <div className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-dashed border-border/80 bg-muted/15 px-4 py-3 text-xs text-muted-foreground">
+                <span>No layouts match this filter.</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setGalleryFilter("all")}
+                >
+                  Show all layouts
+                </Button>
+              </div>
+            ) : null}
           </div>
         </div>
       </section>

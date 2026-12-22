@@ -22,8 +22,8 @@ public partial class MainWindow : Window
         NativeMethods.RegisterWindowMessage("Latch.ShowMainWindow.v1");
 
     private const string VirtualHost = "appassets.latch.local";
-    /// <summary>Win11 title-bar drag strip only (NavigationView sits below as client content).</summary>
-    private const double TitlebarHeightDip = 32.0;
+    /// <summary>Unified 40px Win11 title-bar + top navigation strip.</summary>
+    private const double TitlebarHeightDip = 40.0;
     private const double ResizeBorderDip = 6.0;
     private const int WM_SETICON = 0x0080;
     private const int ICON_SMALL = 0;

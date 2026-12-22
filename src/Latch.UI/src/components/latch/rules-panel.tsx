@@ -415,6 +415,53 @@ export function RulesPanel({
     setDialogOpen(true)
   }
 
+  const openSuggestedAppRuleDialog = (app: KnownAppDto) => {
+    const winMatch = windows.find(
+      (w) => w.exeName.toLowerCase() === app.exeName.toLowerCase()
+    )
+    const targetMon =
+      (winMatch?.monitorKey
+        ? monitors.find((m) => m.key === winMatch.monitorKey)
+        : null) ??
+      monitors.find((m) => m.isPrimary) ??
+      monitors[0]
+
+    setEditingOriginalExe(undefined)
+    setEditingEnabled(true)
+    setExeName(app.exeName)
+    setExePath(app.exePath ?? winMatch?.exePath ?? null)
+    setCustomMeta({
+      exeName: app.exeName,
+      appName: formatFriendlyAppName(app.exeName, app.appName),
+      iconDataUrl: app.iconDataUrl ?? winMatch?.iconDataUrl ?? null,
+    })
+    setPresetName(
+      targetMon?.activeLayoutName ||
+        (presets[0]?.name ?? "Two-way horizontal")
+    )
+    setMonitorValue("auto")
+    setTargetZoneValue(
+      typeof winMatch?.snappedZoneIndex === "number"
+        ? String(winMatch.snappedZoneIndex)
+        : "0"
+    )
+    setSnapMode("soft")
+    setFlash(true)
+    setRestoreOnClose(true)
+    setTrigger("shown")
+    setDelayMs(0)
+    setStealFocus(true)
+    setAdvancedOpen(false)
+    setDialogOpen(true)
+  }
+
+  const suggestedRunningApps = useMemo(() => {
+    const configuredExes = new Set(rules.map((r) => r.exeName.toLowerCase()))
+    return mergedKnownApps
+      .filter((a) => a.isRunning && !configuredExes.has(a.exeName.toLowerCase()))
+      .slice(0, 6)
+  }, [mergedKnownApps, rules])
+
   const openEditRuleDialog = (rule: AppRuleItemDto) => {
     loadRuleIntoForm(rule)
     setDialogOpen(true)
@@ -727,6 +774,36 @@ export function RulesPanel({
           })}
         </div>
       )}
+
+      {suggestedRunningApps.length > 0 ? (
+        <section className="flex flex-col gap-2 rounded-lg border border-dashed border-border/80 bg-muted/15 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Running now — click to create a launch rule
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {suggestedRunningApps.map((app) => (
+              <button
+                key={app.exeName}
+                type="button"
+                onClick={() => openSuggestedAppRuleDialog(app)}
+                className="inline-flex max-w-[220px] items-center gap-2 rounded-md border border-border/80 bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-primary/45 hover:bg-primary/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                <AppIconBadge
+                  iconDataUrl={app.iconDataUrl}
+                  appName={app.appName}
+                  exeName={app.exeName}
+                  size="xs"
+                  active
+                />
+                <span className="truncate">{app.appName}</span>
+                <PlusIcon className="size-3 shrink-0 text-primary" />
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Visual, Spatial New / Edit Launch Rule Dialog */}
       <Dialog

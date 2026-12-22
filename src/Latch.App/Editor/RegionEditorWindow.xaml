@@ -253,6 +253,37 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
+
+                <!-- Discoverable shortcut strip for built-in split / merge / aspect-snap actions -->
+                <Border Margin="0,11,0,0"
+                        Padding="10,6,10,0"
+                        BorderBrush="#24FFFFFF"
+                        BorderThickness="0,1,0,0"
+                        IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                        <Border Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,4,0">
+                            <TextBlock Text="H" FontFamily="{StaticResource MonoFont}" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                        </Border>
+                        <TextBlock Text="Split L/R" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                        <TextBlock Text="  ·  " FontSize="11" Foreground="#475569" VerticalAlignment="Center" />
+                        <Border Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,4,0">
+                            <TextBlock Text="V" FontFamily="{StaticResource MonoFont}" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                        </Border>
+                        <TextBlock Text="Split T/B" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                        <TextBlock Text="  ·  " FontSize="11" Foreground="#475569" VerticalAlignment="Center" />
+                        <Border Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,4,0">
+                            <TextBlock Text="Del" FontFamily="{StaticResource MonoFont}" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                        </Border>
+                        <TextBlock Text="Merge" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                        <TextBlock Text="  ·  " FontSize="11" Foreground="#475569" VerticalAlignment="Center" />
+                        <Border Background="#1FFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,4,0">
+                            <TextBlock Text="Shift" FontFamily="{StaticResource MonoFont}" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                        </Border>
+                        <TextBlock Text="+ Drag snaps aspect" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Border>
     </Grid>

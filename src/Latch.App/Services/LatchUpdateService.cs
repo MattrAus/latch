@@ -285,7 +285,7 @@ public sealed class LatchUpdateService
         }
         catch (Exception ex)
         {
-            var message = $"Update check failed: {ex.Message}";
+            var message = FormatUpdateCheckError(ex);
             lock (_gate)
             {
                 _lastCheckMessage = message;
@@ -299,6 +299,40 @@ public sealed class LatchUpdateService
                 _checkInProgress = false;
             }
         }
+    }
+
+    private static string FormatUpdateCheckError(Exception ex)
+    {
+        var raw = ex.Message ?? string.Empty;
+        if (ex is HttpRequestException httpEx)
+        {
+            if (httpEx.StatusCode == System.Net.HttpStatusCode.NotFound
+                || raw.Contains("404", StringComparison.Ordinal))
+            {
+                return "Update check failed — no published release feed found yet.";
+            }
+
+            if (httpEx.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests
+                || raw.Contains("403", StringComparison.Ordinal)
+                || raw.Contains("429", StringComparison.Ordinal))
+            {
+                return "Update check failed — GitHub rate limit reached. Try again shortly.";
+            }
+
+            return "Update check failed — couldn't reach GitHub Releases. Check your connection.";
+        }
+
+        if (raw.Contains("404", StringComparison.Ordinal))
+        {
+            return "Update check failed — no published release feed found yet.";
+        }
+
+        if (ex is TaskCanceledException)
+        {
+            return "Update check failed — request timed out. Check your connection.";
+        }
+
+        return "Update check failed — couldn't check for updates right now.";
     }
 
     /// <summary>

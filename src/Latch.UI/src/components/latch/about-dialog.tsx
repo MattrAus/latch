@@ -64,9 +64,7 @@ export function AboutDialog({
   onOpenLogsFolder,
 }: AboutDialogProps) {
   const versionCore = appVersion.split("+")[0] ?? appVersion
-  const isPreRelease =
-    /^0\./.test(versionCore) ||
-    /(?:^|[-.])(alpha|beta|rc)(?:[.-]|$)/i.test(versionCore)
+  const isPreRelease = /(?:^|[-.])(alpha|beta|rc)(?:[.-]|$)/i.test(versionCore)
 
   const updateMode = resolveUpdateBannerState(updates)
   const targetVersion =
