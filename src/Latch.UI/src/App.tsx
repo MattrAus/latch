@@ -94,6 +94,9 @@ export function App() {
   const [restartDialogVersion, setRestartDialogVersion] = useState<
     string | null
   >(null)
+  const [monitorPreviews, setMonitorPreviews] = useState<
+    Record<string, string>
+  >({})
 
   const headerDragOriginRef = useRef<{
     pointerId: number
@@ -245,6 +248,17 @@ export function App() {
           setReleaseNotesOpen(false)
           setRestartDialogVersion(evt.version)
           break
+        case "monitorPreview":
+          setMonitorPreviews((prev) => {
+            const next = { ...prev }
+            for (const frame of evt.frames) {
+              if (frame.monitorKey && frame.dataUrl) {
+                next[frame.monitorKey] = frame.dataUrl
+              }
+            }
+            return next
+          })
+          break
         case "exePicked":
         case "layoutExport":
         case "shortcutCapture":
@@ -259,6 +273,14 @@ export function App() {
     sendCommand({ type: "getState" })
     return unsubscribe
   }, [])
+
+  useEffect(() => {
+    const enabled = activeTab === "workspace"
+    sendCommand({ type: "setLiveMonitorPreview", enabled })
+    return () => {
+      sendCommand({ type: "setLiveMonitorPreview", enabled: false })
+    }
+  }, [activeTab])
 
   // Default automatically to the Primary Display unless user explicitly picks another
   const selectedMonitor = useMemo(() => {
@@ -459,6 +481,7 @@ export function App() {
               monitors={state.monitors}
               selectedMonitor={selectedMonitor}
               windows={state.windows}
+              livePreviews={monitorPreviews}
               highlightedZoneIndex={highlightedZoneIndex}
               previewPresetName={activePreviewPreset?.name ?? null}
               previewZones={previewZones}

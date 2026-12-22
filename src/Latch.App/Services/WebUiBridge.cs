@@ -43,6 +43,7 @@ public sealed class WebUiBridge
     private readonly Func<bool>? _getIsWindowActive;
     private readonly Func<bool>? _getMicaEnabled;
     private readonly Action<WindowControlAction>? _controlWindow;
+    private readonly Action<bool>? _setLivePreviewEnabled;
     private string _statusText = "Ready — Drag windows with your bind chord to snap into a zone.";
 
     public WebUiBridge(
@@ -52,7 +53,8 @@ public sealed class WebUiBridge
         Func<bool>? getIsMaximized = null,
         Action<WindowControlAction>? controlWindow = null,
         Func<bool>? getIsWindowActive = null,
-        Func<bool>? getMicaEnabled = null)
+        Func<bool>? getMicaEnabled = null,
+        Action<bool>? setLivePreviewEnabled = null)
     {
         _services = services;
         _postJsonToWeb = postJsonToWeb;
@@ -61,6 +63,7 @@ public sealed class WebUiBridge
         _controlWindow = controlWindow;
         _getIsWindowActive = getIsWindowActive;
         _getMicaEnabled = getMicaEnabled;
+        _setLivePreviewEnabled = setLivePreviewEnabled;
     }
 
     public void SetStatus(string statusText, string? toastLevel = null)
@@ -80,6 +83,25 @@ public sealed class WebUiBridge
         }
 
         PushState();
+    }
+
+    public void PushMonitorPreviews(IReadOnlyList<MonitorLivePreviewFrame> frames)
+    {
+        if (frames.Count == 0)
+        {
+            return;
+        }
+
+        var json = JsonSerializer.Serialize(new
+        {
+            type = "monitorPreview",
+            frames = frames.Select(f => new
+            {
+                monitorKey = f.MonitorKey,
+                dataUrl = f.DataUrl,
+            }).ToList(),
+        }, JsonOptions);
+        _postJsonToWeb(json);
     }
 
     public void PushToast(string level, string message)
@@ -438,6 +460,14 @@ public sealed class WebUiBridge
                 case "refreshWindows":
                     PushState();
                     break;
+
+                case "setLiveMonitorPreview":
+                {
+                    var enabled = root.TryGetProperty("enabled", out var liveProp)
+                        && liveProp.ValueKind == JsonValueKind.True;
+                    _setLivePreviewEnabled?.Invoke(enabled);
+                    break;
+                }
 
                 case "syncWindowTheme":
                 {

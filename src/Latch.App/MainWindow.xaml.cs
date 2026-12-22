@@ -39,6 +39,8 @@ public partial class MainWindow : Window
     private readonly WebUiBridge _bridge;
     private HwndSource? _hwndSource;
     private DispatcherTimer? _displayChangeDebounce;
+    private DispatcherTimer? _livePreviewTimer;
+    private bool _livePreviewRequested;
     private string _pendingDisplayChangeReason = "display change";
     private bool _webReady;
     private bool _allowClose;
@@ -60,7 +62,8 @@ public partial class MainWindow : Window
             () => _isMaximized,
             OnWindowControlRequested,
             () => _isWindowActive,
-            () => _micaEnabled);
+            () => _micaEnabled,
+            SetLivePreviewEnabled);
         InitializeComponent();
         ApplyLatchIcon();
 
@@ -94,6 +97,8 @@ public partial class MainWindow : Window
                 _displayChangeDebounce = null;
             }
 
+            StopLivePreviewTimer();
+
             ReleaseNativeIcons();
             if (_hwndSource is not null)
             {
@@ -115,6 +120,77 @@ public partial class MainWindow : Window
         if (IsVisible && _webReady)
         {
             _bridge.PushState();
+        }
+    }
+
+    public void SetLivePreviewEnabled(bool enabled)
+    {
+        _livePreviewRequested = enabled;
+        if (enabled && IsVisible && _webReady)
+        {
+            StartLivePreviewTimer();
+            _ = CaptureAndPushLivePreviewAsync();
+        }
+        else
+        {
+            StopLivePreviewTimer();
+        }
+    }
+
+    private void StartLivePreviewTimer()
+    {
+        if (_livePreviewTimer is null)
+        {
+            _livePreviewTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(900),
+            };
+            _livePreviewTimer.Tick += OnLivePreviewTick;
+        }
+
+        if (!_livePreviewTimer.IsEnabled)
+        {
+            _livePreviewTimer.Start();
+        }
+    }
+
+    private void StopLivePreviewTimer()
+    {
+        if (_livePreviewTimer is null)
+        {
+            return;
+        }
+
+        _livePreviewTimer.Stop();
+    }
+
+    private void OnLivePreviewTick(object? sender, EventArgs e)
+    {
+        if (!_livePreviewRequested || !IsVisible || !_webReady)
+        {
+            StopLivePreviewTimer();
+            return;
+        }
+
+        _ = CaptureAndPushLivePreviewAsync();
+    }
+
+    private async Task CaptureAndPushLivePreviewAsync()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        IReadOnlyList<MonitorLivePreviewFrame> frames;
+        try
+        {
+            frames = await Task.Run(() => _services.LivePreview.CaptureAll(hwnd)).ConfigureAwait(true);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (_livePreviewRequested && IsVisible && _webReady)
+        {
+            _bridge.PushMonitorPreviews(frames);
         }
     }
 
@@ -209,6 +285,12 @@ public partial class MainWindow : Window
         }
 
         Activate();
+        if (_livePreviewRequested && _webReady)
+        {
+            StartLivePreviewTimer();
+            _ = CaptureAndPushLivePreviewAsync();
+        }
+
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
@@ -898,6 +980,7 @@ public partial class MainWindow : Window
         }
 
         e.Cancel = true;
+        StopLivePreviewTimer();
         Hide();
 
         // Suspend WebView2 while hidden in the system tray to minimize background RAM.

@@ -32,11 +32,13 @@ public sealed class AppServices : IDisposable
     public WindowReconcileService Reconcile { get; }
     public TrayService? Tray { get; private set; }
     public HotkeyService? Hotkeys { get; private set; }
+    public MonitorLivePreviewService LivePreview { get; }
 
     public AppServices()
     {
         AppIcons = new AppIconCache(Theme);
         Updates = new LatchUpdateService(Config);
+        LivePreview = new MonitorLivePreviewService(Monitors);
         Config.ApplyTo(Layouts, Recipes, Workspaces);
         Config.SyncWindowsSnapLayoutsPolicy();
         // Prefer each monitor's pinned Default over any stale Auto / last-active layout.

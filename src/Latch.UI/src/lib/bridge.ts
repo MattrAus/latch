@@ -329,6 +329,10 @@ export type HostEvent =
       type: "updateReadyToRestart"
       version: string
     }
+  | {
+      type: "monitorPreview"
+      frames: Array<{ monitorKey: string; dataUrl: string }>
+    }
 
 export type SupportLinkTarget =
   | "sponsor"
@@ -458,6 +462,7 @@ export type UiCommand =
   | { type: "resetShortcut"; actionId: string }
   | { type: "setShortcut"; actionId: string; modifiers: number; virtualKey: number }
   | { type: "clearShortcut"; actionId: string }
+  | { type: "setLiveMonitorPreview"; enabled: boolean }
 
 interface WebView2Bridge {
   postMessage: (message: string) => void

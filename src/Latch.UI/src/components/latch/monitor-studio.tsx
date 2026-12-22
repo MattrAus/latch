@@ -50,6 +50,7 @@ interface MonitorStudioProps {
   monitors: MonitorDto[]
   selectedMonitor: MonitorDto
   windows: OpenWindowDto[]
+  livePreviews?: Record<string, string>
   highlightedZoneIndex: number | null
   previewPresetName?: string | null
   previewZones?: ZoneDto[] | null
@@ -107,7 +108,7 @@ const ZONE_APP_ROW_DENSITY: Record<
     icon: "md",
     listClass: "flex flex-col gap-2",
     rowClass:
-      "flex max-w-full items-center gap-2.5 rounded-lg border border-border/80 bg-background/95 px-2.5 py-2 text-[12.5px] leading-tight text-foreground shadow-xs",
+      "flex max-w-full items-center gap-2.5 rounded-lg border border-white/14 bg-[#0b0d12]/92 px-2.5 py-2 text-[12.5px] leading-tight text-white shadow-sm",
     moreClass: "px-1 text-[10px] text-muted-foreground",
   },
   compact: {
@@ -117,7 +118,7 @@ const ZONE_APP_ROW_DENSITY: Record<
     icon: "sm",
     listClass: "flex flex-col gap-1.5",
     rowClass:
-      "flex max-w-full items-center gap-2 rounded-md border border-border/80 bg-background/95 px-2 py-1.5 text-[11.5px] leading-tight text-foreground shadow-xs",
+      "flex max-w-full items-center gap-2 rounded-md border border-white/14 bg-[#0b0d12]/92 px-2 py-1.5 text-[11.5px] leading-tight text-white shadow-sm",
     moreClass: "px-1 text-[10px] text-muted-foreground",
   },
   dense: {
@@ -127,7 +128,7 @@ const ZONE_APP_ROW_DENSITY: Record<
     icon: "xs",
     listClass: "flex flex-col gap-1",
     rowClass:
-      "flex max-w-full items-center gap-1.5 rounded-[5px] border border-border/80 bg-background/95 px-1.5 py-1 text-[11px] leading-tight text-foreground shadow-xs",
+      "flex max-w-full items-center gap-1.5 rounded-[5px] border border-white/14 bg-[#0b0d12]/92 px-1.5 py-1 text-[11px] leading-tight text-white shadow-sm",
     moreClass: "px-0.5 text-[9.5px] text-muted-foreground",
   },
 }
@@ -195,6 +196,7 @@ interface MonitorBezelProps {
   showDisplayOrdinal: boolean
   width: number
   height: number
+  livePreviewUrl?: string | null
   isSelected: boolean
   isPreviewing: boolean
   zones: ZoneDto[]
@@ -231,6 +233,7 @@ function MonitorBezel({
   showDisplayOrdinal,
   width,
   height,
+  livePreviewUrl = null,
   isSelected,
   isPreviewing,
   zones,
@@ -303,6 +306,20 @@ function MonitorBezel({
           onSelect()
         }}
       >
+        {livePreviewUrl ? (
+          <img
+            src={livePreviewUrl}
+            alt=""
+            draggable={false}
+            className="pointer-events-none absolute inset-0 size-full object-cover"
+          />
+        ) : null}
+        {livePreviewUrl ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-black/18"
+          />
+        ) : null}
           {zones.map((zone) => {
             const leftPct = (zone.x / monitor.width) * 100
             const topPct = (zone.y / monitor.height) * 100
@@ -347,7 +364,12 @@ function MonitorBezel({
                   }}
                   className="pointer-events-none absolute p-[3px] text-left"
                 >
-                  <div className="relative flex size-full flex-col justify-between overflow-hidden rounded-[5px] border border-dashed border-primary/75 bg-primary/[0.09] p-2">
+                  <div
+                    className={cn(
+                      "relative flex size-full flex-col justify-between overflow-hidden rounded-[5px] border border-dashed border-primary/75 p-2",
+                      livePreviewUrl ? "bg-black/28" : "bg-primary/[0.09]"
+                    )}
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <span className="truncate text-[11px] font-semibold text-primary">
                         Zone {zone.index + 1}
@@ -451,10 +473,14 @@ function MonitorBezel({
                     className={cn(
                       "relative flex size-full flex-col justify-between overflow-hidden rounded-[5px] border p-2 transition-all duration-150",
                       isDropTarget
-                        ? "border-dashed border-primary bg-primary/[0.16] ring-2 ring-primary/45"
+                        ? "border-dashed border-primary bg-primary/[0.22] ring-2 ring-primary/45"
                         : isExternallyHighlighted || isPickerOpen
-                          ? "border-primary bg-primary/[0.11] ring-1 ring-primary/35"
-                          : "border-border/90 bg-muted/30 group-hover/zone:border-primary/75 group-hover/zone:bg-primary/[0.08] group-focus-visible/zone:border-primary group-focus-visible/zone:ring-2 group-focus-visible/zone:ring-ring/50"
+                          ? livePreviewUrl
+                            ? "border-primary bg-black/30 ring-1 ring-primary/35"
+                            : "border-primary bg-primary/[0.11] ring-1 ring-primary/35"
+                          : livePreviewUrl
+                            ? "border-white/20 bg-black/22 group-hover/zone:border-primary/75 group-hover/zone:bg-black/32 group-focus-visible/zone:border-primary group-focus-visible/zone:ring-2 group-focus-visible/zone:ring-ring/50"
+                            : "border-border/90 bg-muted/30 group-hover/zone:border-primary/75 group-hover/zone:bg-primary/[0.08] group-focus-visible/zone:border-primary group-focus-visible/zone:ring-2 group-focus-visible/zone:ring-ring/50"
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -803,6 +829,7 @@ export function MonitorStudio({
   monitors,
   selectedMonitor,
   windows,
+  livePreviews = {},
   highlightedZoneIndex,
   previewPresetName = null,
   previewZones = null,
@@ -1078,6 +1105,7 @@ export function MonitorStudio({
                   showDisplayOrdinal={orderedMonitors.length > 1}
                   width={placement.width}
                   height={placement.height}
+                  livePreviewUrl={livePreviews[monitor.key] ?? null}
                   isSelected={isSelected}
                   isPreviewing={showPreview}
                   zones={zones}
