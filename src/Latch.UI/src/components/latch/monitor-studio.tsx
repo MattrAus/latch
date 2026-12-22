@@ -858,6 +858,20 @@ export function MonitorStudio({
     typeof window !== "undefined" ? window.innerHeight : 740
   )
 
+  const orderedMonitors = useMemo(
+    () => sortMonitorsSpatially(monitors),
+    [monitors]
+  )
+
+  const arrangement = useMemo(() => {
+    const maxHeight = Math.min(
+      380,
+      Math.max(168, Math.round(viewportHeight * 0.34))
+    )
+    const maxWidth = Math.max(220, wellWidth - 32)
+    return arrangeMonitorsLikeWindows(orderedMonitors, maxWidth, maxHeight)
+  }, [orderedMonitors, viewportHeight, wellWidth])
+
   useEffect(() => {
     const el = stageWellRef.current
     const ro =
@@ -887,10 +901,10 @@ export function MonitorStudio({
       })
       const bezels = Array.from(
         document.querySelectorAll<HTMLElement>("[data-preview-bezel]")
-      ).map((el) => {
-        const bezel = el.getBoundingClientRect()
+      ).map((bezelEl) => {
+        const bezel = bezelEl.getBoundingClientRect()
         return {
-          monitorKey: el.dataset.previewBezel ?? "",
+          monitorKey: bezelEl.dataset.previewBezel ?? "",
           left: bezel.left,
           top: bezel.top,
           width: bezel.width,
@@ -908,26 +922,14 @@ export function MonitorStudio({
     reportStageBounds()
     window.addEventListener("resize", handleResize)
     window.addEventListener("scroll", reportStageBounds, true)
+    const frame = window.requestAnimationFrame(reportStageBounds)
     return () => {
       ro?.disconnect()
+      window.cancelAnimationFrame(frame)
       window.removeEventListener("resize", handleResize)
       window.removeEventListener("scroll", reportStageBounds, true)
     }
-  }, [])
-
-  const orderedMonitors = useMemo(
-    () => sortMonitorsSpatially(monitors),
-    [monitors]
-  )
-
-  const arrangement = useMemo(() => {
-    const maxHeight = Math.min(
-      380,
-      Math.max(168, Math.round(viewportHeight * 0.34))
-    )
-    const maxWidth = Math.max(220, wellWidth - 32)
-    return arrangeMonitorsLikeWindows(orderedMonitors, maxWidth, maxHeight)
-  }, [orderedMonitors, viewportHeight, wellWidth])
+  }, [arrangement.canvasWidth, arrangement.canvasHeight, orderedMonitors.length])
 
   const windowsByMonitorZone = useMemo(() => {
     const map = new Map<string, Map<number, OpenWindowDto[]>>()

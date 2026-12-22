@@ -56,6 +56,7 @@ public sealed class MonitorLivePreviewService : IDisposable
         lock (_gate)
         {
             _bezelClientBounds = bezels;
+            _lastHashes.Clear();
         }
     }
 
@@ -147,7 +148,7 @@ public sealed class MonitorLivePreviewService : IDisposable
             lock (_gate)
             {
                 var desktop = GetOrCreateDesktopThumb(monitorKey, thumbW, thumbH);
-                var captured = CaptureDesktopWithoutLatch(
+                var captured = CaptureDesktop(
                     monitor,
                     desktop,
                     workArea,
@@ -155,7 +156,6 @@ public sealed class MonitorLivePreviewService : IDisposable
                     srcH,
                     thumbW,
                     thumbH,
-                    latchHwnd,
                     scale);
                 if (!captured && !_desktopThumbs.ContainsKey(monitorKey))
                 {
@@ -168,7 +168,10 @@ public sealed class MonitorLivePreviewService : IDisposable
                     g.DrawImageUnscaled(desktop, 0, 0);
                 }
 
-                CompositeLatchWindow(thumb, desktop, workArea, latchHwnd, scale);
+                // Keep Latch's real window chrome in the thumbnail, then cover
+                // only the live monitor bezels so the miniature stage cannot recurse.
+                PaintStaticMonitorBezels(thumb, workArea, latchHwnd, scale);
+                DrawLatchWindowSides(thumb, workArea, latchHwnd, scale);
 
                 var hash = HashThumb(thumb);
                 if (_lastHashes.TryGetValue(monitorKey, out var previous) && previous == hash)
@@ -243,7 +246,7 @@ public sealed class MonitorLivePreviewService : IDisposable
         return created;
     }
 
-    private bool CaptureDesktopWithoutLatch(
+    private bool CaptureDesktop(
         MonitorInfoDto monitor,
         Bitmap desktop,
         RegionRect workArea,
@@ -251,31 +254,21 @@ public sealed class MonitorLivePreviewService : IDisposable
         int srcH,
         int thumbW,
         int thumbH,
-        IntPtr latchHwnd,
         double scale)
     {
-        var excluded = false;
-        if (latchHwnd != IntPtr.Zero)
+        var captured = _dxgi.TryCaptureWorkArea(monitor, desktop, scale);
+        if (captured)
         {
-            excluded = NativeMethods.SetWindowDisplayAffinity(
-                latchHwnd,
-                NativeMethods.WdaExcludeFromCapture);
+            return true;
         }
 
-        try
+        if (_dxgi.LastAcquireWasIdle && _desktopThumbs.ContainsKey(monitor.Key))
         {
-            // StretchBlt honors capture exclusion and shows the windows behind Latch.
-            // DXGI duplication often paints excluded windows as a black hole.
-            return StretchCapture(desktop, workArea, srcW, srcH, thumbW, thumbH)
-                || FallbackCapture(desktop, workArea, srcW, srcH, thumbW, thumbH);
+            return true;
         }
-        finally
-        {
-            if (excluded)
-            {
-                NativeMethods.SetWindowDisplayAffinity(latchHwnd, NativeMethods.WdaNone);
-            }
-        }
+
+        return StretchCapture(desktop, workArea, srcW, srcH, thumbW, thumbH)
+            || FallbackCapture(desktop, workArea, srcW, srcH, thumbW, thumbH);
     }
 
     private static bool StretchCapture(
@@ -323,9 +316,8 @@ public sealed class MonitorLivePreviewService : IDisposable
         }
     }
 
-    private void CompositeLatchWindow(
+    private void DrawLatchWindowSides(
         Bitmap frame,
-        Bitmap desktopWithoutLatch,
         RegionRect workArea,
         IntPtr latchHwnd,
         double scale)
@@ -338,86 +330,23 @@ public sealed class MonitorLivePreviewService : IDisposable
             return;
         }
 
-        var winW = Math.Max(1, rect.Right - rect.Left);
-        var winH = Math.Max(1, rect.Bottom - rect.Top);
-        using var latchBmp = new Bitmap(winW, winH, PixelFormat.Format32bppRgb);
-        var printed = false;
-        using (var g = Graphics.FromImage(latchBmp))
-        {
-            var hdc = g.GetHdc();
-            try
-            {
-                printed = NativeMethods.PrintWindow(latchHwnd, hdc, NativeMethods.PwRenderFullContent)
-                    || NativeMethods.PrintWindow(latchHwnd, hdc, 0);
-            }
-            finally
-            {
-                g.ReleaseHdc(hdc);
-            }
-
-            if (printed && LooksBlank(latchBmp))
-            {
-                printed = false;
-            }
-
-            if (!printed)
-            {
-                try
-                {
-                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, new Size(winW, winH), CopyPixelOperation.SourceCopy);
-                    printed = true;
-                }
-                catch
-                {
-                    return;
-                }
-            }
-        }
-
-        if (!printed)
-        {
-            return;
-        }
-
-        PaintStaticMonitorBezels(latchBmp, latchHwnd, rect);
-
         var left = (int)Math.Round((rect.Left - workArea.X) * scale);
         var top = (int)Math.Round((rect.Top - workArea.Y) * scale);
-        var width = Math.Max(1, (int)Math.Round(winW * scale));
-        var height = Math.Max(1, (int)Math.Round(winH * scale));
+        var width = Math.Max(2, (int)Math.Round((rect.Right - rect.Left) * scale));
+        var height = Math.Max(2, (int)Math.Round((rect.Bottom - rect.Top) * scale));
         using var dest = Graphics.FromImage(frame);
-        dest.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-        dest.DrawImage(latchBmp, left, top, width, height);
-        using var border = new Pen(Color.FromArgb(230, 168, 112, 64), Math.Max(1f, (float)scale * 2f));
+        dest.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+        using var border = new Pen(Color.FromArgb(240, 232, 234, 240), Math.Max(1.5f, (float)(scale * 10)));
         dest.DrawRectangle(border, left, top, Math.Max(1, width - 1), Math.Max(1, height - 1));
     }
 
-    private static bool LooksBlank(Bitmap bmp)
-    {
-        var dark = 0;
-        var samples = 0;
-        for (var y = bmp.Height / 8; y < bmp.Height; y += Math.Max(1, bmp.Height / 6))
-        {
-            for (var x = bmp.Width / 8; x < bmp.Width; x += Math.Max(1, bmp.Width / 6))
-            {
-                var c = bmp.GetPixel(x, y);
-                samples++;
-                if (c.R < 8 && c.G < 8 && c.B < 8)
-                {
-                    dark++;
-                }
-            }
-        }
-
-        return samples > 0 && dark >= samples - 1;
-    }
-
     private void PaintStaticMonitorBezels(
-        Bitmap latchBmp,
+        Bitmap frame,
+        RegionRect workArea,
         IntPtr latchHwnd,
-        NativeMethods.Rect windowRect)
+        double scale)
     {
-        if (_bezelClientBounds.Count == 0)
+        if (latchHwnd == IntPtr.Zero || _bezelClientBounds.Count == 0)
         {
             return;
         }
@@ -433,13 +362,13 @@ public sealed class MonitorLivePreviewService : IDisposable
         var monitors = _monitors.GetMonitors();
         var windows = _windowsProvider?.Invoke() ?? [];
 
-        using var g = Graphics.FromImage(latchBmp);
+        using var g = Graphics.FromImage(frame);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         using var bezelBrush = new SolidBrush(Color.FromArgb(255, 22, 24, 30));
         using var zoneBrush = new SolidBrush(Color.FromArgb(255, 32, 35, 44));
         using var zonePen = new Pen(Color.FromArgb(180, 90, 94, 104), 1);
         using var textBrush = new SolidBrush(Color.FromArgb(235, 236, 238, 242));
-        using var font = new Font("Segoe UI", 8f, FontStyle.Bold);
+        using var font = new Font("Segoe UI", 6f, FontStyle.Bold);
 
         foreach (var bezel in _bezelClientBounds)
         {
@@ -450,15 +379,17 @@ public sealed class MonitorLivePreviewService : IDisposable
                 continue;
             }
 
-            var destX = (int)Math.Round(clientOrigin.X + (bezel.Left * dpiScale) - windowRect.Left);
-            var destY = (int)Math.Round(clientOrigin.Y + (bezel.Top * dpiScale) - windowRect.Top);
-            var destW = Math.Max(1, (int)Math.Round(bezel.Width * dpiScale));
-            var destH = Math.Max(1, (int)Math.Round(bezel.Height * dpiScale));
-            destX = Math.Clamp(destX, 0, latchBmp.Width);
-            destY = Math.Clamp(destY, 0, latchBmp.Height);
-            destW = Math.Min(destW, latchBmp.Width - destX);
-            destH = Math.Min(destH, latchBmp.Height - destY);
-            if (destW < 8 || destH < 8)
+            var screenX = clientOrigin.X + (bezel.Left * dpiScale);
+            var screenY = clientOrigin.Y + (bezel.Top * dpiScale);
+            var destX = (int)Math.Round((screenX - workArea.X) * scale) - 1;
+            var destY = (int)Math.Round((screenY - workArea.Y) * scale) - 1;
+            var destW = Math.Max(1, (int)Math.Round(bezel.Width * dpiScale * scale)) + 2;
+            var destH = Math.Max(1, (int)Math.Round(bezel.Height * dpiScale * scale)) + 2;
+            destX = Math.Clamp(destX, 0, frame.Width);
+            destY = Math.Clamp(destY, 0, frame.Height);
+            destW = Math.Min(destW, frame.Width - destX);
+            destH = Math.Min(destH, frame.Height - destY);
+            if (destW < 4 || destH < 4)
             {
                 continue;
             }
