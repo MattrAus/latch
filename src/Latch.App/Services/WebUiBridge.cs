@@ -469,6 +469,16 @@ public sealed class WebUiBridge
                     break;
                 }
 
+                case "reportPreviewStageBounds":
+                {
+                    var left = root.TryGetProperty("left", out var l) ? l.GetDouble() : 0;
+                    var top = root.TryGetProperty("top", out var t) ? t.GetDouble() : 0;
+                    var width = root.TryGetProperty("width", out var w) ? w.GetDouble() : 0;
+                    var height = root.TryGetProperty("height", out var h) ? h.GetDouble() : 0;
+                    _services.LivePreview.SetStageClientBounds(left, top, width, height);
+                    break;
+                }
+
                 case "syncWindowTheme":
                 {
                     var mode = GetString(root, "mode") ?? "system";

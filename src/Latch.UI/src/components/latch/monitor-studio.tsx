@@ -873,14 +873,31 @@ export function MonitorStudio({
       ro.observe(el)
     }
 
-    const handleResize = () => {
-      setViewportHeight(window.innerHeight)
+    const reportStageBounds = () => {
+      const stage = stageWellRef.current
+      if (!stage) return
+      const rect = stage.getBoundingClientRect()
+      sendCommand({
+        type: "reportPreviewStageBounds",
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      })
     }
 
+    const handleResize = () => {
+      setViewportHeight(window.innerHeight)
+      reportStageBounds()
+    }
+
+    reportStageBounds()
     window.addEventListener("resize", handleResize)
+    window.addEventListener("scroll", reportStageBounds, true)
     return () => {
       ro?.disconnect()
       window.removeEventListener("resize", handleResize)
+      window.removeEventListener("scroll", reportStageBounds, true)
     }
   }, [])
 

@@ -463,6 +463,13 @@ export type UiCommand =
   | { type: "setShortcut"; actionId: string; modifiers: number; virtualKey: number }
   | { type: "clearShortcut"; actionId: string }
   | { type: "setLiveMonitorPreview"; enabled: boolean }
+  | {
+      type: "reportPreviewStageBounds"
+      left: number
+      top: number
+      width: number
+      height: number
+    }
 
 interface WebView2Bridge {
   postMessage: (message: string) => void
