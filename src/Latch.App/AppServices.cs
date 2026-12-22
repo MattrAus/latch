@@ -180,5 +180,6 @@ public sealed class AppServices : IDisposable
         Highlight.Dispose();
         Telemetry.Dispose();
         Theme.Dispose();
+        LivePreview.Dispose();
     }
 }

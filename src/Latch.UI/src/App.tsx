@@ -250,13 +250,19 @@ export function App() {
           break
         case "monitorPreview":
           setMonitorPreviews((prev) => {
+            let changed = false
             const next = { ...prev }
             for (const frame of evt.frames) {
-              if (frame.monitorKey && frame.dataUrl) {
+              if (
+                frame.monitorKey &&
+                frame.dataUrl &&
+                next[frame.monitorKey] !== frame.dataUrl
+              ) {
                 next[frame.monitorKey] = frame.dataUrl
+                changed = true
               }
             }
-            return next
+            return changed ? next : prev
           })
           break
         case "exePicked":

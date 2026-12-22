@@ -143,7 +143,7 @@ public partial class MainWindow : Window
         {
             _livePreviewTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(900),
+                Interval = TimeSpan.FromMilliseconds(125),
             };
             _livePreviewTimer.Tick += OnLivePreviewTick;
         }
