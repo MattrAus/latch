@@ -17,7 +17,7 @@ public sealed class AppServices : IDisposable
     public StartupElevationService StartupElevation { get; } = new();
     public TelemetryService Telemetry { get; }
     public WindowsThemeService Theme { get; } = new();
-    public AppIconCache AppIcons { get; } = new();
+    public AppIconCache AppIcons { get; }
     public HighlightService Highlight { get; }
     public WindowSnapAnimator SnapAnimator { get; }
     public WindowSnapper Snapper { get; }
@@ -35,6 +35,7 @@ public sealed class AppServices : IDisposable
 
     public AppServices()
     {
+        AppIcons = new AppIconCache(Theme);
         Updates = new LatchUpdateService(Config);
         Config.ApplyTo(Layouts, Recipes, Workspaces);
         Config.SyncWindowsSnapLayoutsPolicy();
