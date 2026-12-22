@@ -103,12 +103,10 @@ function DragSnapTriSelect({
   const [heldMods, setHeldMods] = useState(DEFAULT_DRAG_SNAP_MODIFIERS)
   const heldModsRef = useRef(DEFAULT_DRAG_SNAP_MODIFIERS)
 
-  useEffect(() => {
-    const base = modifiers & DRAG_SNAP_MOD_MASK
-    if (enabled && base !== 0) {
-      setRememberedMods(base)
-    }
-  }, [enabled, modifiers])
+  const incomingBindMods = modifiers & DRAG_SNAP_MOD_MASK
+  if (enabled && incomingBindMods !== 0 && incomingBindMods !== rememberedMods) {
+    setRememberedMods(incomingBindMods)
+  }
 
   const setHeld = useCallback((mods: number) => {
     heldModsRef.current = mods
@@ -332,6 +330,7 @@ interface PreferencesDialogProps {
   ) => void
   onClearSpatialMemory?: () => void
   onOpenConfigFolder: () => void
+  onOpenLogsFolder: () => void
 }
 
 export function PreferencesDialog({
@@ -344,6 +343,7 @@ export function PreferencesDialog({
   onUpdateGeneral,
   onClearSpatialMemory,
   onOpenConfigFolder,
+  onOpenLogsFolder,
 }: PreferencesDialogProps) {
   const [showPayload, setShowPayload] = useState(false)
   const [copiedPayload, setCopiedPayload] = useState(false)
@@ -757,16 +757,26 @@ export function PreferencesDialog({
                     {configFolderHint || configPath}
                   </FieldDescription>
                 </FieldContent>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={onOpenConfigFolder}
-                  className="shrink-0"
-                >
-                  <FolderOpenIcon data-icon="inline-start" />
-                  Open config folder
-                </Button>
+                <div className="flex shrink-0 flex-col gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={onOpenConfigFolder}
+                  >
+                    <FolderOpenIcon data-icon="inline-start" />
+                    Open config folder
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={onOpenLogsFolder}
+                  >
+                    <FolderOpenIcon data-icon="inline-start" />
+                    Open logs folder
+                  </Button>
+                </div>
               </Field>
             </FieldGroup>
           </section>

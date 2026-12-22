@@ -29,7 +29,7 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
 ## Highlights
 
 - **Visual Zone Studio & Aspect Locks** — Split any display horizontally or vertically, drag seams live on screen, or lock a zone to exact `16:9`, `16:10`, `21:9`, or `4:3` proportions.
-- **Borderless Game Pinning (`Force` Mode)** — Strips `WS_CAPTION` / `WS_THICKFRAME` / `WS_EX_TOPMOST` and uses event-driven Win32 `WINEVENT_OUTOFCONTEXT` hooks scoped to the game's PID (`0` background polls/sec during gameplay) to snap games right back if resolution or graphics settings reset the window.
+- **Borderless Game Pinning (`Force` Mode)** — Requires the game in **Borderless Windowed** (exclusive fullscreen cannot be snapped). Strips `WS_CAPTION` / `WS_THICKFRAME` / `WS_EX_TOPMOST` and uses event-driven Win32 `WINEVENT_OUTOFCONTEXT` hooks scoped to the game's PID (`0` background polls/sec during gameplay) to snap games right back if resolution or graphics settings reset the window. Elevated games need Latch running as Administrator.
 - **App & Game Launch Rules** — Automatically switch monitor layouts when a specific `.exe` opens, snap or pin it into a target zone, and restore your everyday desktop layout as soon as the game exits.
 - **Effortless Everyday Snapping**
   - **Shift + Drag** any window into a live glass zone overlay

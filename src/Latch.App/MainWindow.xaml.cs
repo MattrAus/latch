@@ -72,6 +72,8 @@ public partial class MainWindow : Window
         _services.Monitors.Changed += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
         _services.AppIcons.CatalogUpdated += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
 
         Loaded += OnLoadedAsync;
         Closed += (_, _) =>
@@ -79,6 +81,8 @@ public partial class MainWindow : Window
             WindowSnapper.SetLatchMainWindowHwnd(IntPtr.Zero);
             _services.Theme.Changed -= OnSystemThemeChanged;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
             ReleaseNativeIcons();
             if (_hwndSource is not null)
             {
@@ -458,6 +462,40 @@ public partial class MainWindow : Window
         }
 
         return true;
+    }
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.Resume)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            _services.HandleDisplayResume("power resume");
+            if (_webReady)
+            {
+                _bridge.PushState();
+            }
+        });
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is not (SessionSwitchReason.SessionUnlock or SessionSwitchReason.SessionLogon))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            _services.HandleDisplayResume(e.Reason.ToString());
+            if (_webReady)
+            {
+                _bridge.PushState();
+            }
+        });
     }
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)

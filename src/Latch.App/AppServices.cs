@@ -59,6 +59,14 @@ public sealed class AppServices : IDisposable
 
     private void OnMonitorsChanged() => ApplyDefaultLayouts();
 
+    public void HandleDisplayResume(string reason)
+    {
+        LatchLog.Info($"Display resume: {reason}");
+        Monitors.Invalidate();
+        ApplyDefaultLayouts();
+        Hotkeys?.RefreshAfterResume();
+    }
+
     /// <summary>
     /// Activates each monitor's pinned Default layout when one is set.
     /// </summary>
@@ -91,6 +99,12 @@ public sealed class AppServices : IDisposable
         {
             mainWindow.SetStatus(
                 "Some shortcuts couldn't register — open Shortcuts to change bindings (exit any extra Latch instance).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(Config.LastLoadNotice))
+        {
+            LatchLog.Warn(Config.LastLoadNotice);
+            mainWindow.SetStatus(Config.LastLoadNotice);
         }
 
         Borderless.StatusChanged += statusText =>

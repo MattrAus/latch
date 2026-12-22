@@ -8,11 +8,12 @@ Thanks for using **Latch**! Here is the fastest way to troubleshoot common setup
 
 | Issue | Fix |
 | --- | --- |
-| **Game or app ignores Shift+Drag / Win+Arrow / Force mode** | Elevated apps (many games, launchers, Task Manager, admin terminals) require Latch to run elevated too. Open **Preferences → Always run as Admin** — Windows only asks for UAC once. |
+| **Game or app ignores Shift+Drag / Win+Arrow / Force mode** | Set the game to **Borderless Windowed**. Exclusive fullscreen cannot be snapped. Elevated apps (many games, launchers, Task Manager, admin terminals) require Latch to run elevated too. Open **Preferences → Always run as Admin** — Windows only asks for UAC once. |
+| **Settings file was damaged** | Latch keeps a backup (`config.json.bak`) and the damaged file (`config.json.corrupt-*`) in `%AppData%\Latch`. Open **Preferences → Open logs folder** if you need the recovery note. |
 | **Windows SmartScreen says "Windows protected your PC"** | Builds are not Authenticode-signed yet. Download `Latch-win-Setup.exe` only from [**official GitHub Releases**](https://github.com/MattrAus/latch/releases), then click **More info → Run anyway**. |
 | **Global shortcut shows "Unavailable"** | Another app (or a duplicate tray instance of Latch) already registered that hotkey. Quit any extra tray instance, or rebind/disable the shortcut in the **Shortcuts** tab. |
 | **In-app update says "Install Latch with the Velopack setup exe…"** | Delta updates require installing via `Latch-win-Setup.exe` (into `%LocalAppData%\Latch`), not running an unpackaged build. |
-| **Reset or back up your layouts & rules** | Open **Help → Open config folder** (`%AppData%\Latch\config.json`). Close Latch from the tray before replacing or deleting `config.json`. |
+| **Reset or back up your layouts & rules** | Open **Preferences → Open config folder** (`%AppData%\Latch\config.json`). Close Latch from the tray before replacing or deleting `config.json`. Uninstalling Latch leaves this folder in place so a reinstall keeps your layouts. |
 
 More setup and update details: [`docs/INSTALL.md`](../docs/INSTALL.md) · Privacy details: [`docs/PRIVACY.md`](../docs/PRIVACY.md)
 

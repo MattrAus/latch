@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.1.3] - 2026-11-27
 
+### Fixed
+- **Damaged settings** — a corrupt `config.json` is copied aside, then Latch restores `config.json.bak` or defaults instead of silently starting blank.
+- **Sleep and unlock** — monitors are refreshed and shortcuts re-registered after resume or session unlock.
+- **Crash notes** — unexpected errors are written to `%AppData%\Latch\logs\latch.log`. Preferences and About can open that folder.
+
+### Notes
+- Marvel Rivals live snap was **not run**: leftover launcher/config folders exist, but no game executable was found on this machine. Use Borderless Windowed; exclusive fullscreen is unsupported.
+- Installers remain **unsigned**. Uninstall keeps `%AppData%\Latch`.
+
 ### Added
 - **Win+Arrow across displays** — at the outer zone, the arrow continues onto the adjacent monitor (same edge overlap as Windows display arrangement).
 - **Workspace stage** — all displays are shown together, arranged from their desktop origins.

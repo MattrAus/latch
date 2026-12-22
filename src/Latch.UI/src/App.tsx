@@ -879,6 +879,7 @@ export function App() {
         onUpdateGeneral={handleUpdateGeneral}
         onClearSpatialMemory={handleClearSpatialMemory}
         onOpenConfigFolder={() => sendCommand({ type: "openConfigFolder" })}
+        onOpenLogsFolder={() => sendCommand({ type: "openLogsFolder" })}
       />
 
       <AboutDialog
@@ -910,6 +911,7 @@ export function App() {
             checkOnStartup,
           })
         }}
+        onOpenLogsFolder={() => sendCommand({ type: "openLogsFolder" })}
       />
 
       <ReleaseNotesDialog

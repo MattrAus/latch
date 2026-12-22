@@ -45,6 +45,7 @@ interface AboutDialogProps {
   onApplyPendingUpdate: () => void
   onRequestRestart: (version: string) => void
   onSaveUpdateSettings: (checkOnStartup: boolean) => void
+  onOpenLogsFolder: () => void
 }
 
 export function AboutDialog({
@@ -60,6 +61,7 @@ export function AboutDialog({
   onApplyPendingUpdate,
   onRequestRestart,
   onSaveUpdateSettings,
+  onOpenLogsFolder,
 }: AboutDialogProps) {
   const versionCore = appVersion.split("+")[0] ?? appVersion
   const isPreRelease =
@@ -297,6 +299,14 @@ export function AboutDialog({
                 Feature request
               </Button>
             </div>
+            <Button
+              variant="outline"
+              size="xs"
+              className="h-7 w-full"
+              onClick={onOpenLogsFolder}
+            >
+              Open logs folder
+            </Button>
 
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/25 bg-primary/[0.06] px-3 py-2">
               <div className="min-w-0 space-y-0.5">

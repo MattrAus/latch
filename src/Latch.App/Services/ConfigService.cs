@@ -24,6 +24,14 @@ public sealed class ConfigService
 
     public string ConfigPath => _configPath;
 
+    public string LogsDirectory =>
+        Path.Combine(Path.GetDirectoryName(_configPath) ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Latch"), "logs");
+
+    /// <summary>Set when the last load recovered from backup or defaults after a damaged file.</summary>
+    public string? LastLoadNotice { get; private set; }
+
     public GeneralSettingsDto General => _cached.General;
 
     public TelemetrySettingsDto Telemetry => _cached.Telemetry ??= new TelemetrySettingsDto();
@@ -97,78 +105,15 @@ public sealed class ConfigService
 
     public LatchConfig LoadOrCreateDefault()
     {
-        if (!File.Exists(_configPath))
+        var result = ConfigFileStore.Load(_configPath);
+        _cached = result.Config;
+        LastLoadNotice = result.RecoveryMessage;
+        if (result.ShouldPersist)
         {
-            _cached = new LatchConfig
-            {
-                General = new GeneralSettingsDto
-                {
-                    DragSnapEnabled = true,
-                    DragSnapModifiers = HotkeyCatalog.ModShift,
-                    SnapOnMaximize = true,
-                    CaptionSnapFlyout = true,
-                    AnimateWindowSnap = true,
-                    WinArrowSnap = true,
-                    ZoneGapPx = 0,
-                },
-                AppRules =
-                [
-                    new AppLayoutRuleDto
-                    {
-                        ExeName = "Discord.exe",
-                        PresetName = "Two on the right",
-                        TargetZoneIndex = 1,
-                        Flash = true,
-                        RestoreOnClose = true,
-                        SnapMode = "soft",
-                    },
-                ],
-            };
             Save(_cached);
-            return _cached;
         }
 
-        try
-        {
-            _cached = ConfigSerializer.Deserialize(File.ReadAllText(_configPath));
-            _cached.General ??= new GeneralSettingsDto();
-            _cached.Updates ??= new UpdatesSettingsDto();
-            _cached.Telemetry ??= new TelemetrySettingsDto();
-            _cached.DefaultLayouts ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            _cached.Shortcuts ??= new Dictionary<string, HotkeyBindingDto>(StringComparer.OrdinalIgnoreCase);
-            _cached.SpatialHints ??= new Dictionary<string, SpatialHintDto>(StringComparer.OrdinalIgnoreCase);
-            MigrateDragSnapMode(_cached.General);
-            return _cached;
-        }
-        catch
-        {
-            _cached = new LatchConfig();
-            return _cached;
-        }
-    }
-
-    private static void MigrateDragSnapMode(GeneralSettingsDto general)
-    {
-        if (general.DragSnapMode is not null || general.ShiftDragSnap is not null)
-        {
-            var binding = DragSnapModes.Resolve(
-                enabled: null,
-                modifiers: null,
-                legacyMode: general.DragSnapMode,
-                legacyBool: general.ShiftDragSnap);
-            general.DragSnapEnabled = binding.Enabled;
-            general.DragSnapModifiers = binding.BaseModifiers;
-        }
-        else
-        {
-            general.DragSnapModifiers &= HotkeyCatalog.ModAlt
-                | HotkeyCatalog.ModControl
-                | HotkeyCatalog.ModShift
-                | HotkeyCatalog.ModWin;
-        }
-
-        general.DragSnapMode = null;
-        general.ShiftDragSnap = null;
+        return _cached;
     }
 
     public void Save(LatchConfig config)
@@ -176,37 +121,9 @@ public sealed class ConfigService
         lock (_sync)
         {
             config.General ??= new GeneralSettingsDto();
-            MigrateDragSnapMode(config.General);
+            ConfigMigrator.NormalizeAndMigrate(config);
             _cached = config;
-            var serialized = ConfigSerializer.Serialize(config);
-            var dir = Path.GetDirectoryName(_configPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var tmpPath = $"{_configPath}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                File.WriteAllText(tmpPath, serialized);
-                File.Move(tmpPath, _configPath, overwrite: true);
-            }
-            catch
-            {
-                try
-                {
-                    if (File.Exists(tmpPath))
-                    {
-                        File.Delete(tmpPath);
-                    }
-                }
-                catch
-                {
-                    // Ignore cleanup error.
-                }
-
-                File.WriteAllText(_configPath, serialized);
-            }
+            ConfigFileStore.Save(_configPath, config);
         }
     }
 
@@ -459,6 +376,7 @@ public sealed class ConfigService
     {
         return new LatchConfig
         {
+            SchemaVersion = ConfigMigrator.CurrentSchemaVersion,
             General = _cached.General ?? new GeneralSettingsDto(),
             Updates = _cached.Updates ?? new UpdatesSettingsDto(),
             Telemetry = _cached.Telemetry ?? new TelemetrySettingsDto(),

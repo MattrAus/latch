@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Threading;
 using Latch.App.Cli;
 using Latch.App.Native;
 using Latch.App.Services;
@@ -55,6 +56,22 @@ public partial class App : System.Windows.Application
                 catch
                 {
                     // Best-effort brand.ico cleanup.
+                }
+
+                try
+                {
+                    var localLatch = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Latch");
+                    var webViewDir = Path.Combine(localLatch, "WebView2");
+                    if (Directory.Exists(webViewDir))
+                    {
+                        Directory.Delete(webViewDir, recursive: true);
+                    }
+                }
+                catch
+                {
+                    // Best-effort WebView2 cache cleanup. Roaming config is kept.
                 }
             })
             .Run();
@@ -115,8 +132,17 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        LatchLog.Initialize();
+        LatchLog.Info("Latch starting.");
+        RegisterCrashHandlers();
+
         _services = new AppServices();
         GitHubTokenStore.DeleteLegacyTokenFileIfPresent();
+        if (!string.IsNullOrWhiteSpace(_services.Config.LastLoadNotice))
+        {
+            LatchLog.Warn(_services.Config.LastLoadNotice);
+        }
+
         var general = _services.Config.General;
 
         // Auto-elevate on manual launches when the user opted into Always Run as Administrator.
@@ -220,8 +246,48 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(System.Windows.ExitEventArgs e)
     {
+        LatchLog.Info("Latch exiting.");
         _services?.Dispose();
         ReleaseSingleInstanceLock();
         base.OnExit(e);
+    }
+
+    private void RegisterCrashHandlers()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        LatchLog.Error("Unhandled UI exception.", e.Exception);
+        try
+        {
+            System.Windows.MessageBox.Show(
+                "Latch hit an unexpected error and will keep running in the tray. Details were written to the logs folder.",
+                "Latch",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Warning);
+        }
+        catch
+        {
+            // Ignore UI failures while reporting.
+        }
+
+        e.Handled = true;
+    }
+
+    private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        LatchLog.Error(
+            e.IsTerminating ? "Fatal unhandled exception." : "Unhandled exception.",
+            e.ExceptionObject as Exception);
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        LatchLog.Error("Unobserved task exception.", e.Exception);
+        e.SetObserved();
     }
 }

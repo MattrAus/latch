@@ -119,7 +119,7 @@ const SNAP_MODE_OPTIONS: readonly {
   {
     value: "forceBorderless",
     label: "Borderless Game",
-    description: "Remove the title bar and pin games in place",
+    description: "Needs Borderless Windowed. Elevated games need Latch as Admin.",
     icon: <Gamepad2Icon className="size-3.5" />,
   },
   {
@@ -424,7 +424,7 @@ export function RulesPanel({
     snapMode === "none"
       ? "Choose an app and the layout Latch should switch to when it opens."
       : snapMode === "forceBorderless"
-        ? "Choose a game, then click a zone for the borderless target."
+        ? "Choose a game in Borderless Windowed, then click a zone. Exclusive fullscreen cannot be snapped. Elevated games need Latch as Admin."
         : "Choose an app, then click a zone on the display to place it."
 
   const handleSelectApp = (selection: AppPickerSelection) => {

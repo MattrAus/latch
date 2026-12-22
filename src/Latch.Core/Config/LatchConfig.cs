@@ -6,6 +6,9 @@ namespace Latch.Core.Config;
 
 public sealed class LatchConfig
 {
+    /// <summary>On-disk settings schema. Missing or 0 is treated as the pre-schema 0.1.x file.</summary>
+    public int SchemaVersion { get; set; }
+
     public GeneralSettingsDto General { get; set; } = new();
 
     public UpdatesSettingsDto Updates { get; set; } = new();

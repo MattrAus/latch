@@ -66,6 +66,14 @@ public sealed class WebUiBridge
     public void SetStatus(string statusText, string? toastLevel = null)
     {
         _statusText = FriendlyStatus(statusText);
+        if (toastLevel is "error" or "warning" ||
+            _statusText.Contains("damaged", StringComparison.OrdinalIgnoreCase) ||
+            _statusText.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+            _statusText.Contains("couldn't", StringComparison.OrdinalIgnoreCase))
+        {
+            LatchLog.Warn(_statusText);
+        }
+
         if (toastLevel is not null)
         {
             PushToast(toastLevel, _statusText);
@@ -1184,6 +1192,13 @@ public sealed class WebUiBridge
                         OpenWithExplorerShell(folder);
                     }
 
+                    break;
+                }
+
+                case "openLogsFolder":
+                {
+                    Directory.CreateDirectory(LatchLog.DirectoryPath);
+                    OpenWithExplorerShell(LatchLog.DirectoryPath);
                     break;
                 }
 

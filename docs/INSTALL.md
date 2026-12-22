@@ -29,6 +29,9 @@ Release installers are **not Authenticode-signed**. Windows SmartScreen / Defend
 2. If SmartScreen appears, use **More info → Run anyway** when you trust the source.
 3. Latch installs per-user under `%LocalAppData%\Latch` and launches automatically.
 4. In-app updates use the same public Releases feed — no PAT required.
+5. Uninstall removes the app, startup entry, and WebView2 cache. Layouts and rules stay in `%AppData%\Latch` so a reinstall can reuse them. Delete that folder yourself if you want a full reset.
+
+Games: set **Borderless Windowed**. Exclusive fullscreen cannot be snapped. If the game runs as Administrator, run Latch as Administrator too.
 
 Privacy overview: [`PRIVACY.md`](PRIVACY.md). License: [MIT](../LICENSE).
 

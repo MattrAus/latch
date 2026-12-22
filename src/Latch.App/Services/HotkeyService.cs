@@ -115,6 +115,16 @@ public sealed class HotkeyService : IDisposable
         RegisterAllConfigured();
     }
 
+    public void RefreshAfterResume()
+    {
+        if (_hwnd == IntPtr.Zero || _disposed)
+        {
+            return;
+        }
+
+        RegisterAllConfigured();
+    }
+
     private void RegisterAllConfigured()
     {
         UnregisterAllFromOs();
@@ -646,6 +656,7 @@ public sealed class HotkeyService : IDisposable
     {
         if (msg is NativeMethods.WM_DISPLAYCHANGE or NativeMethods.WM_SETTINGCHANGE)
         {
+            LatchLog.Info("Display or system setting change; refreshing monitors.");
             _monitors.Invalidate();
             return IntPtr.Zero;
         }

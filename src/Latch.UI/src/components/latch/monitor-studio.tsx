@@ -319,6 +319,7 @@ function MonitorBezel({
                   render={
                     <button
                       type="button"
+                      aria-label={`Zone ${zone.index + 1}, pick an app`}
                       onMouseEnter={() => {
                         onSelect()
                         onHoverZone(zone.index)

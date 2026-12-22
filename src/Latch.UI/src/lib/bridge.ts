@@ -407,6 +407,7 @@ export type UiCommand =
   | { type: "openDonate" }
   | { type: "openSupportLink"; target: SupportLinkTarget; url?: string }
   | { type: "openConfigFolder" }
+  | { type: "openLogsFolder" }
   | { type: "checkForUpdates" }
   | { type: "applyPendingUpdate" }
   | { type: "confirmRestartForUpdate" }
