@@ -182,6 +182,20 @@ public sealed class LayoutController(
         return null;
     }
 
+    public void CloseEditorForDisplayChange()
+    {
+        if (_activeEditor is { IsLoaded: true })
+        {
+            _activeEditor.Close();
+        }
+    }
+
+    public void RefreshAfterDisplayChange()
+    {
+        highlight.DismissAllOverlays();
+        CloseEditorForDisplayChange();
+    }
+
     public void Persist() =>
         config.SaveFrom(session, recipes, monitors.GetMonitors().Select(m => m.Key), workspaces);
 }

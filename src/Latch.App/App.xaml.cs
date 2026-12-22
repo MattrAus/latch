@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Latch.App.Cli;
 using Latch.App.Native;
 using Latch.App.Services;
+using Latch.Core.Config;
 using Velopack;
 
 namespace Latch.App;
@@ -60,14 +61,10 @@ public partial class App : System.Windows.Application
 
                 try
                 {
-                    var localLatch = Path.Combine(
+                    // Uninstall only. Velopack auto-update uses --veloapp-updated and never runs this callback.
+                    UserDataCleanup.CleanupAfterUninstall(
                         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "Latch");
-                    var webViewDir = Path.Combine(localLatch, "WebView2");
-                    if (Directory.Exists(webViewDir))
-                    {
-                        Directory.Delete(webViewDir, recursive: true);
-                    }
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
                 }
                 catch
                 {

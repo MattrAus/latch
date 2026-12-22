@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.1.3] - 2026-11-27
 
 ### Fixed
+- **Display hot-plug and DPI** — Latch refreshes monitor bounds, layouts, and overlays after `WM_DISPLAYCHANGE`, DPI, or work-area changes so snap and flyouts do not keep stale geometry.
+- **Uninstall cache** — Velopack uninstall removes `%LocalAppData%\Latch\WebView2` and keeps `%AppData%\Latch`. Auto-update never deletes `config.json`. Run `Latch.exe --purge-user-data` for a full settings reset.
 - **Damaged settings** — a corrupt `config.json` is copied aside, then Latch restores `config.json.bak` or defaults instead of silently starting blank.
 - **Sleep and unlock** — monitors are refreshed and shortcuts re-registered after resume or session unlock.
 - **Crash notes** — unexpected errors are written to `%AppData%\Latch\logs\latch.log`. Preferences and About can open that folder.

@@ -80,6 +80,8 @@ internal static class NativeMethods
     public const int WM_SYSCOLORCHANGE = 0x0015;
     public const int WM_DISPLAYCHANGE = 0x007E;
     public const int WM_SETTINGCHANGE = 0x001A;
+    public const int WM_DPICHANGED = 0x02E0;
+    public const int SPI_SETWORKAREA = 0x002F;
     public const int WM_THEMECHANGED = 0x031A;
     public const int WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
 

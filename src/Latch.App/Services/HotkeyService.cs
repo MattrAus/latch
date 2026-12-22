@@ -654,13 +654,6 @@ public sealed class HotkeyService : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg is NativeMethods.WM_DISPLAYCHANGE or NativeMethods.WM_SETTINGCHANGE)
-        {
-            LatchLog.Info("Display or system setting change; refreshing monitors.");
-            _monitors.Invalidate();
-            return IntPtr.Zero;
-        }
-
         if (msg != NativeMethods.WM_HOTKEY || IsCapturing)
         {
             return IntPtr.Zero;

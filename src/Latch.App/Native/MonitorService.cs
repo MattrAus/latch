@@ -72,6 +72,11 @@ public sealed class MonitorService
     public MonitorInfoDto? FromKey(string key) =>
         GetMonitors().FirstOrDefault(m => string.Equals(m.Key, key, StringComparison.OrdinalIgnoreCase));
 
+    public IReadOnlyList<MonitorSnapshot> Snapshot() =>
+        GetMonitors()
+            .Select(m => new MonitorSnapshot(m.Key, m.Bounds, m.WorkArea, m.IsPrimary))
+            .ToArray();
+
     private static IReadOnlyList<MonitorInfoDto> Enumerate()
     {
         var list = new List<MonitorInfoDto>();

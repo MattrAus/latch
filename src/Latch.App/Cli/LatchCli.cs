@@ -1,5 +1,6 @@
 using Latch.App.Native;
 using Latch.App.Services;
+using Latch.Core.Config;
 
 namespace Latch.App.Cli;
 
@@ -22,6 +23,13 @@ internal static class LatchCli
                           || string.Equals(a, "/?")))
         {
             PrintHelp();
+            return true;
+        }
+
+        if (args.Any(a => string.Equals(a, "--purge-user-data", StringComparison.OrdinalIgnoreCase)
+                          || string.Equals(a, "/purge-user-data", StringComparison.OrdinalIgnoreCase)))
+        {
+            PurgeUserData();
             return true;
         }
 
@@ -104,7 +112,27 @@ internal static class LatchCli
               Latch.exe --apply-preset "Two-way horizontal"
               Latch.exe --tile-all
               Latch.exe --cycle
+              Latch.exe --purge-user-data
               Latch.exe --help
             """);
+    }
+
+    private static void PurgeUserData()
+    {
+        var result = UserDataCleanup.PurgeUserData(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+        if (result.Errors.Count > 0)
+        {
+            foreach (var error in result.Errors)
+            {
+                Console.Error.WriteLine(error);
+            }
+
+            Environment.ExitCode = 1;
+            return;
+        }
+
+        Console.WriteLine("Removed Latch WebView2 cache and %AppData%\\Latch.");
     }
 }

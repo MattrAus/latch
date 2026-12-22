@@ -347,6 +347,8 @@ public sealed class CaptionSnapFlyoutService : IDisposable
         _flyout.HideFlyout();
     }
 
+    public void DismissForDisplayChange() => Dismiss();
+
     public void Dispose()
     {
         _pollTimer.Stop();

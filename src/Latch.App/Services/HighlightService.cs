@@ -295,6 +295,23 @@ public sealed class HighlightService : IDisposable
         PostOverlayAction(HideDragHoverCore);
     }
 
+    /// <summary>
+    /// Hides every overlay so a later flash cannot reuse stale monitor bounds after hot-plug or DPI change.
+    /// </summary>
+    public void DismissAllOverlays()
+    {
+        PostOverlayAction(() =>
+        {
+            UnhookDragLocationCore();
+            HideDragHoverCore();
+            ClearPresetPreviewCore(animate: false);
+            foreach (var window in _windows)
+            {
+                window.HideOverlay(animate: false);
+            }
+        }, DispatcherPriority.Send);
+    }
+
     private void OnDragLocationWinEvent(
         IntPtr hWinEventHook,
         uint eventType,

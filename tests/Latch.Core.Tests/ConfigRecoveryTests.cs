@@ -66,6 +66,93 @@ public class ConfigRecoveryTests
     }
 
     [Fact]
+    public void Load_MissingFile_WritesFactoryDefault()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var path = Path.Combine(dir, "config.json");
+            var result = ConfigFileStore.Load(path);
+
+            Assert.True(result.ShouldPersist);
+            Assert.Null(result.RecoveryMessage);
+            Assert.Equal(ConfigMigrator.CurrentSchemaVersion, result.Config.SchemaVersion);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_EmptyFile_IsTreatedAsCorrupt()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var path = Path.Combine(dir, "config.json");
+            File.WriteAllText(path, "   ");
+
+            var result = ConfigFileStore.Load(path);
+
+            Assert.Contains("default", result.RecoveryMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.True(Directory.EnumerateFiles(dir, "config.json.corrupt-*").Any());
+            Assert.Equal(ConfigMigrator.CurrentSchemaVersion, result.Config.SchemaVersion);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void NormalizeAndMigrate_MapsLegacyTargetZoneRole()
+    {
+        var config = new LatchConfig
+        {
+            SchemaVersion = 0,
+            AppRules =
+            [
+                new AppLayoutRuleDto
+                {
+                    ExeName = "Discord.exe",
+                    PresetName = "Two on the right",
+                    TargetZoneRole = "pocket",
+                },
+            ],
+        };
+
+        var changed = ConfigMigrator.NormalizeAndMigrate(config);
+
+        Assert.True(changed);
+        Assert.Equal(1, config.AppRules[0].TargetZoneIndex);
+        Assert.Null(config.AppRules[0].TargetZoneRole);
+        Assert.Equal(ConfigMigrator.CurrentSchemaVersion, config.SchemaVersion);
+    }
+
+    [Fact]
+    public void NormalizeAndMigrate_FillsMissingCollections()
+    {
+        var config = new LatchConfig
+        {
+            SchemaVersion = 1,
+            General = null!,
+            AppRules = null!,
+            CustomPresets = null!,
+            Shortcuts = null!,
+        };
+
+        ConfigMigrator.NormalizeAndMigrate(config);
+
+        Assert.NotNull(config.General);
+        Assert.NotNull(config.AppRules);
+        Assert.NotNull(config.CustomPresets);
+        Assert.NotNull(config.Shortcuts);
+        Assert.NotNull(config.ActiveLayouts);
+        Assert.NotNull(config.DefaultLayouts);
+    }
+
+    [Fact]
     public void Load_WritesDefaultsWhenPrimaryAndBackupAreCorrupt()
     {
         var dir = CreateTempDir();

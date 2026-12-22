@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Latch.App.Native;
 using Latch.App.Services;
 using Microsoft.Win32;
@@ -38,6 +39,8 @@ public partial class MainWindow : Window
     private readonly AppServices _services;
     private readonly WebUiBridge _bridge;
     private HwndSource? _hwndSource;
+    private DispatcherTimer? _displayChangeDebounce;
+    private string _pendingDisplayChangeReason = "display change";
     private bool _webReady;
     private bool _allowClose;
     private volatile bool _isMaximized;
@@ -74,6 +77,7 @@ public partial class MainWindow : Window
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
+        DpiChanged += OnWindowDpiChanged;
 
         Loaded += OnLoadedAsync;
         Closed += (_, _) =>
@@ -83,10 +87,19 @@ public partial class MainWindow : Window
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             SystemEvents.SessionSwitch -= OnSessionSwitch;
+            DpiChanged -= OnWindowDpiChanged;
+            if (_displayChangeDebounce is not null)
+            {
+                _displayChangeDebounce.Stop();
+                _displayChangeDebounce.Tick -= OnDisplayChangeDebounceTick;
+                _displayChangeDebounce = null;
+            }
+
             ReleaseNativeIcons();
             if (_hwndSource is not null)
             {
                 _hwndSource.RemoveHook(WindowChromeHitTestHook);
+                _hwndSource.RemoveHook(DisplayTopologyHook);
                 _hwndSource = null;
             }
         };
@@ -133,6 +146,7 @@ public partial class MainWindow : Window
 
             _hwndSource = HwndSource.FromHwnd(hwnd);
             _hwndSource?.AddHook(WindowChromeHitTestHook);
+            _hwndSource?.AddHook(DisplayTopologyHook);
         }
 
         ApplyLatchIcon();
@@ -602,9 +616,53 @@ public partial class MainWindow : Window
         }
     }
 
+    private IntPtr DisplayTopologyHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == NativeMethods.WM_DISPLAYCHANGE)
+        {
+            ScheduleDisplayTopologyRefresh("WM_DISPLAYCHANGE");
+        }
+        else if (msg == NativeMethods.WM_DPICHANGED)
+        {
+            ScheduleDisplayTopologyRefresh("WM_DPICHANGED");
+        }
+        else if (msg == NativeMethods.WM_SETTINGCHANGE
+                 && wParam.ToInt32() == NativeMethods.SPI_SETWORKAREA)
+        {
+            ScheduleDisplayTopologyRefresh("SPI_SETWORKAREA");
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private void ScheduleDisplayTopologyRefresh(string reason)
+    {
+        _pendingDisplayChangeReason = reason;
+        _displayChangeDebounce ??= new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(300),
+        };
+        _displayChangeDebounce.Tick -= OnDisplayChangeDebounceTick;
+        _displayChangeDebounce.Tick += OnDisplayChangeDebounceTick;
+        _displayChangeDebounce.Stop();
+        _displayChangeDebounce.Start();
+    }
+
+    private void OnDisplayChangeDebounceTick(object? sender, EventArgs e)
+    {
+        _displayChangeDebounce?.Stop();
+        _services.HandleDisplayTopologyChanged(_pendingDisplayChangeReason);
+        UpdateMaximizedMargin();
+        if (_webReady)
+        {
+            _bridge.PushState();
+        }
+    }
+
     private void OnWindowDpiChanged(object sender, WpfDpiChangedEventArgs e)
     {
         UpdateMaximizedMargin();
+        ScheduleDisplayTopologyRefresh("DpiChanged");
     }
 
     private void UpdateMaximizedMargin()

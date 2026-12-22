@@ -1757,6 +1757,6 @@ public sealed class WebUiBridge
             return plus >= 0 ? informational[..plus] : informational;
         }
 
-        return assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+        return assembly.GetName().Version?.ToString(3) ?? "0.1.3";
     }
 }

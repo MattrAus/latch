@@ -231,6 +231,50 @@ public sealed class LayoutSession
         return true;
     }
 
+    /// <summary>
+    /// Drops in-memory active layouts for monitors that are no longer connected.
+    /// Saved defaults stay in config so a reconnected display can restore them.
+    /// </summary>
+    public void DropInactiveMonitors(IEnumerable<string> liveMonitorKeys)
+    {
+        ArgumentNullException.ThrowIfNull(liveMonitorKeys);
+
+        var live = new HashSet<string>(
+            liveMonitorKeys.Where(key => !string.IsNullOrWhiteSpace(key)),
+            StringComparer.OrdinalIgnoreCase);
+
+        var changed = false;
+        lock (_gate)
+        {
+            foreach (var key in _activeByMonitor.Keys.ToList())
+            {
+                if (live.Contains(key))
+                {
+                    continue;
+                }
+
+                _activeByMonitor.Remove(key);
+                changed = true;
+            }
+
+            foreach (var cycleKey in _cycleIndex.Keys.ToList())
+            {
+                var separator = cycleKey.IndexOf("::", StringComparison.Ordinal);
+                var monitorKey = separator >= 0 ? cycleKey[..separator] : cycleKey;
+                if (!live.Contains(monitorKey))
+                {
+                    _cycleIndex.Remove(cycleKey);
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
     public bool RemoveCustomPreset(string name)
     {
         lock (_gate)

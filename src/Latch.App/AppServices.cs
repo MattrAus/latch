@@ -2,6 +2,7 @@ using Latch.App.Native;
 using Latch.App.Services;
 using Latch.Core.Layout;
 using Latch.Core.Recipes;
+using Latch.Core.Regions;
 
 namespace Latch.App;
 
@@ -59,11 +60,26 @@ public sealed class AppServices : IDisposable
 
     private void OnMonitorsChanged() => ApplyDefaultLayouts();
 
-    public void HandleDisplayResume(string reason)
+    public void HandleDisplayResume(string reason) => HandleDisplayTopologyChanged(reason);
+
+    public void HandleDisplayTopologyChanged(string reason)
     {
-        LatchLog.Info($"Display resume: {reason}");
+        LatchLog.Info($"Display topology: {reason}");
+        var before = Monitors.Snapshot();
         Monitors.Invalidate();
+        var after = Monitors.Snapshot();
+        var change = DisplayTopology.Diff(before, after);
+        if (change.HasChanges)
+        {
+            LatchLog.Info(
+                $"Monitors removed=[{string.Join(",", change.RemovedKeys)}] added=[{string.Join(",", change.AddedKeys)}] resized=[{string.Join(",", change.ResizedKeys)}]");
+        }
+
+        Layouts.DropInactiveMonitors(after.Select(m => m.Key));
         ApplyDefaultLayouts();
+        DragSnap.CancelActiveDrag();
+        CaptionSnapFlyout.DismissForDisplayChange();
+        Controller.RefreshAfterDisplayChange();
         Hotkeys?.RefreshAfterResume();
     }
 

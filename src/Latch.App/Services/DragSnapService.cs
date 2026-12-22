@@ -753,6 +753,8 @@ public sealed class DragSnapService : IDisposable
         }
     }
 
+    public void CancelActiveDrag() => CancelDrag();
+
     private void CancelDrag()
     {
         ResetDragState();
