@@ -1,6 +1,7 @@
 # Builds Latch (WPF + Vite UI), packages with Velopack, and publishes to GitHub Releases.
 # Trigger: push a version tag (e.g. v0.1.0, v1.0.1). Version comes from the tag (single source of truth at release time).
-# GitHub Release is marked pre-release when major is 0 or the tag contains alpha/beta/rc (vpk --pre).
+# GitHub Release is marked pre-release only when the tag contains alpha/beta/rc (vpk --pre).
+# Normal version tags, including 0.x, publish a full GitHub release marked latest.
 #
 # Optional repository variables (Settings → Secrets and variables → Actions → Variables):
 #   LATCH_TELEMETRY_URL  — overrides default telemetry ingest endpoint at publish time
@@ -37,7 +38,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -61,27 +62,24 @@ jobs:
           if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
             throw "Invalid semantic version '$version'. Expected X.Y.Z or X.Y.Z-prerelease."
           }
-          $majorText = ($version -split '\.', 2)[0]
-          $major = 0
-          [void][int]::TryParse($majorText, [ref]$major)
-          $isPrerelease = ($major -eq 0) -or ($tag -match '(?i)(alpha|beta|rc)')
+          $isPrerelease = $tag -match '(?i)(alpha|beta|rc)'
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Pack version: $version (tag: $tag, pre-release: $isPrerelease)"
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -307,8 +305,22 @@ jobs:
           gh release delete-asset "$env:RELEASE_TAG" RELEASES --repo "$env:GH_REPO" --yes 2>$null
           $global:LASTEXITCODE = 0
 
+      - name: Mark GitHub Release as latest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          if ($env:IS_PRERELEASE -match '^(?i)true$') {
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --prerelease --latest=false
+          } else {
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --prerelease=false --latest
+          }
+
       - name: Upload installer artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: latch-windows-${{ steps.version.outputs.version }}
           path: |
