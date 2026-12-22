@@ -300,6 +300,7 @@ function MonitorBezel({
       ) : null}
 
       <div
+        data-preview-bezel={monitor.key}
         className="relative size-full overflow-hidden rounded-[6px] border border-border/80 bg-background/95"
         onClick={(e) => {
           e.stopPropagation()
@@ -884,6 +885,19 @@ export function MonitorStudio({
         width: rect.width,
         height: rect.height,
       })
+      const bezels = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-preview-bezel]")
+      ).map((el) => {
+        const bezel = el.getBoundingClientRect()
+        return {
+          monitorKey: el.dataset.previewBezel ?? "",
+          left: bezel.left,
+          top: bezel.top,
+          width: bezel.width,
+          height: bezel.height,
+        }
+      })
+      sendCommand({ type: "reportPreviewBezels", bezels })
     }
 
     const handleResize = () => {

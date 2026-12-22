@@ -470,6 +470,16 @@ export type UiCommand =
       width: number
       height: number
     }
+  | {
+      type: "reportPreviewBezels"
+      bezels: Array<{
+        monitorKey: string
+        left: number
+        top: number
+        width: number
+        height: number
+      }>
+    }
 
 interface WebView2Bridge {
   postMessage: (message: string) => void

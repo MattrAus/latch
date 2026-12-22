@@ -479,6 +479,37 @@ public sealed class WebUiBridge
                     break;
                 }
 
+                case "reportPreviewBezels":
+                {
+                    if (!root.TryGetProperty("bezels", out var bezelsEl)
+                        || bezelsEl.ValueKind != JsonValueKind.Array)
+                    {
+                        break;
+                    }
+
+                    var bezels = new List<PreviewBezelBounds>();
+                    foreach (var item in bezelsEl.EnumerateArray())
+                    {
+                        var key = item.TryGetProperty("monitorKey", out var keyEl)
+                            ? keyEl.GetString()
+                            : null;
+                        if (string.IsNullOrWhiteSpace(key))
+                        {
+                            continue;
+                        }
+
+                        bezels.Add(new PreviewBezelBounds(
+                            key,
+                            item.TryGetProperty("left", out var bl) ? bl.GetDouble() : 0,
+                            item.TryGetProperty("top", out var bt) ? bt.GetDouble() : 0,
+                            item.TryGetProperty("width", out var bw) ? bw.GetDouble() : 0,
+                            item.TryGetProperty("height", out var bh) ? bh.GetDouble() : 0));
+                    }
+
+                    _services.LivePreview.SetBezelClientBounds(bezels);
+                    break;
+                }
+
                 case "syncWindowTheme":
                 {
                     var mode = GetString(root, "mode") ?? "system";

@@ -52,6 +52,7 @@ public sealed class AppServices : IDisposable
         Snapper.SpatialMemory = SpatialMemory;
         Borderless = new BorderlessForceService(Layouts, Monitors, SnapAnimator, Snapper);
         Controller = new LayoutController(Layouts, Monitors, Highlight, Config, Recipes, Theme, Workspaces);
+        LivePreview.AttachSources(Layouts, () => Snapper.GetOpenSnappableWindows());
         RecipeEngine = new RecipeEngine(Recipes, Layouts, Monitors, Highlight, Snapper, Borderless, Config);
         DragSnap = new DragSnapService(Layouts, Monitors, Highlight, Snapper, Borderless, Config, SpatialMemory);
         RecipeEngine.AttachDragSnap(DragSnap);

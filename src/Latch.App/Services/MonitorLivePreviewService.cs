@@ -3,6 +3,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using Latch.App.Native;
+using Latch.Core.Layout;
 using Latch.Core.Regions;
 
 namespace Latch.App.Services;
@@ -25,6 +26,9 @@ public sealed class MonitorLivePreviewService : IDisposable
     private readonly Dictionary<string, Bitmap> _desktopThumbs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _lastHashes = new(StringComparer.OrdinalIgnoreCase);
     private RectangleF _stageClientBounds;
+    private IReadOnlyList<PreviewBezelBounds> _bezelClientBounds = [];
+    private LayoutSession? _layouts;
+    private Func<IReadOnlyList<OpenWindowInfo>>? _windowsProvider;
     private readonly MemoryStream _jpegStream = new(48 * 1024);
     private readonly ImageCodecInfo? _jpegCodec;
     private readonly EncoderParameters _jpegParams;
@@ -39,6 +43,20 @@ public sealed class MonitorLivePreviewService : IDisposable
             .FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
         _jpegParams = new EncoderParameters(1);
         _jpegParams.Param[0] = new EncoderParameter(Encoder.Quality, JpegQuality);
+    }
+
+    public void AttachSources(LayoutSession layouts, Func<IReadOnlyList<OpenWindowInfo>> windowsProvider)
+    {
+        _layouts = layouts;
+        _windowsProvider = windowsProvider;
+    }
+
+    public void SetBezelClientBounds(IReadOnlyList<PreviewBezelBounds> bezels)
+    {
+        lock (_gate)
+        {
+            _bezelClientBounds = bezels;
+        }
     }
 
     public void SetStageClientBounds(double left, double top, double width, double height)
@@ -346,6 +364,11 @@ public sealed class MonitorLivePreviewService : IDisposable
                 g.ReleaseHdc(hdc);
             }
 
+            if (printed && LooksBlank(latchBmp))
+            {
+                printed = false;
+            }
+
             if (!printed)
             {
                 try
@@ -365,7 +388,7 @@ public sealed class MonitorLivePreviewService : IDisposable
             return;
         }
 
-        PaintNonRecursiveStage(latchBmp, desktopWithoutLatch, workArea, latchHwnd, rect, scale);
+        PaintStaticMonitorBezels(latchBmp, latchHwnd, rect);
 
         var left = (int)Math.Round((rect.Left - workArea.X) * scale);
         var top = (int)Math.Round((rect.Top - workArea.Y) * scale);
@@ -374,17 +397,36 @@ public sealed class MonitorLivePreviewService : IDisposable
         using var dest = Graphics.FromImage(frame);
         dest.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
         dest.DrawImage(latchBmp, left, top, width, height);
+        using var border = new Pen(Color.FromArgb(230, 168, 112, 64), Math.Max(1f, (float)scale * 2f));
+        dest.DrawRectangle(border, left, top, Math.Max(1, width - 1), Math.Max(1, height - 1));
     }
 
-    private void PaintNonRecursiveStage(
-        Bitmap latchBmp,
-        Bitmap desktopWithoutLatch,
-        RegionRect workArea,
-        IntPtr latchHwnd,
-        NativeMethods.Rect windowRect,
-        double scale)
+    private static bool LooksBlank(Bitmap bmp)
     {
-        if (_stageClientBounds.Width < 8 || _stageClientBounds.Height < 8)
+        var dark = 0;
+        var samples = 0;
+        for (var y = bmp.Height / 8; y < bmp.Height; y += Math.Max(1, bmp.Height / 6))
+        {
+            for (var x = bmp.Width / 8; x < bmp.Width; x += Math.Max(1, bmp.Width / 6))
+            {
+                var c = bmp.GetPixel(x, y);
+                samples++;
+                if (c.R < 8 && c.G < 8 && c.B < 8)
+                {
+                    dark++;
+                }
+            }
+        }
+
+        return samples > 0 && dark >= samples - 1;
+    }
+
+    private void PaintStaticMonitorBezels(
+        Bitmap latchBmp,
+        IntPtr latchHwnd,
+        NativeMethods.Rect windowRect)
+    {
+        if (_bezelClientBounds.Count == 0)
         {
             return;
         }
@@ -397,41 +439,72 @@ public sealed class MonitorLivePreviewService : IDisposable
             return;
         }
 
-        var stageScreenX = clientOrigin.X + (_stageClientBounds.X * dpiScale);
-        var stageScreenY = clientOrigin.Y + (_stageClientBounds.Y * dpiScale);
-        var stageScreenW = _stageClientBounds.Width * dpiScale;
-        var stageScreenH = _stageClientBounds.Height * dpiScale;
-
-        var destX = (int)Math.Round(stageScreenX - windowRect.Left);
-        var destY = (int)Math.Round(stageScreenY - windowRect.Top);
-        var destW = Math.Max(1, (int)Math.Round(stageScreenW));
-        var destH = Math.Max(1, (int)Math.Round(stageScreenH));
-
-        var srcX = (int)Math.Round((stageScreenX - workArea.X) * scale);
-        var srcY = (int)Math.Round((stageScreenY - workArea.Y) * scale);
-        var srcW = Math.Max(1, (int)Math.Round(stageScreenW * scale));
-        var srcH = Math.Max(1, (int)Math.Round(stageScreenH * scale));
-
-        destX = Math.Clamp(destX, 0, latchBmp.Width);
-        destY = Math.Clamp(destY, 0, latchBmp.Height);
-        destW = Math.Min(destW, latchBmp.Width - destX);
-        destH = Math.Min(destH, latchBmp.Height - destY);
-        srcX = Math.Clamp(srcX, 0, desktopWithoutLatch.Width);
-        srcY = Math.Clamp(srcY, 0, desktopWithoutLatch.Height);
-        srcW = Math.Min(srcW, desktopWithoutLatch.Width - srcX);
-        srcH = Math.Min(srcH, desktopWithoutLatch.Height - srcY);
-        if (destW < 4 || destH < 4 || srcW < 4 || srcH < 4)
-        {
-            return;
-        }
+        var monitors = _monitors.GetMonitors();
+        var windows = _windowsProvider?.Invoke() ?? [];
 
         using var g = Graphics.FromImage(latchBmp);
-        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-        g.DrawImage(
-            desktopWithoutLatch,
-            new Rectangle(destX, destY, destW, destH),
-            new Rectangle(srcX, srcY, srcW, srcH),
-            GraphicsUnit.Pixel);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var bezelBrush = new SolidBrush(Color.FromArgb(255, 22, 24, 30));
+        using var zoneBrush = new SolidBrush(Color.FromArgb(255, 32, 35, 44));
+        using var zonePen = new Pen(Color.FromArgb(180, 90, 94, 104), 1);
+        using var textBrush = new SolidBrush(Color.FromArgb(235, 236, 238, 242));
+        using var font = new Font("Segoe UI", 8f, FontStyle.Bold);
+
+        foreach (var bezel in _bezelClientBounds)
+        {
+            var monitor = monitors.FirstOrDefault(m =>
+                string.Equals(m.Key, bezel.MonitorKey, StringComparison.OrdinalIgnoreCase));
+            if (monitor is null || bezel.Width < 8 || bezel.Height < 8)
+            {
+                continue;
+            }
+
+            var destX = (int)Math.Round(clientOrigin.X + (bezel.Left * dpiScale) - windowRect.Left);
+            var destY = (int)Math.Round(clientOrigin.Y + (bezel.Top * dpiScale) - windowRect.Top);
+            var destW = Math.Max(1, (int)Math.Round(bezel.Width * dpiScale));
+            var destH = Math.Max(1, (int)Math.Round(bezel.Height * dpiScale));
+            destX = Math.Clamp(destX, 0, latchBmp.Width);
+            destY = Math.Clamp(destY, 0, latchBmp.Height);
+            destW = Math.Min(destW, latchBmp.Width - destX);
+            destH = Math.Min(destH, latchBmp.Height - destY);
+            if (destW < 8 || destH < 8)
+            {
+                continue;
+            }
+
+            g.FillRectangle(bezelBrush, destX, destY, destW, destH);
+
+            var layout = _layouts?.GetActive(monitor.Key, monitor.WorkArea);
+            var leaves = layout is null
+                ? []
+                : RegionGeometry.Flatten(
+                    layout,
+                    new RegionRect(0, 0, monitor.WorkArea.Width, monitor.WorkArea.Height));
+
+            for (var i = 0; i < leaves.Count; i++)
+            {
+                var leaf = leaves[i];
+                var zx = destX + (int)Math.Round((leaf.X / Math.Max(1, monitor.WorkArea.Width)) * destW) + 2;
+                var zy = destY + (int)Math.Round((leaf.Y / Math.Max(1, monitor.WorkArea.Height)) * destH) + 2;
+                var zw = Math.Max(4, (int)Math.Round((leaf.Width / Math.Max(1, monitor.WorkArea.Width)) * destW) - 4);
+                var zh = Math.Max(4, (int)Math.Round((leaf.Height / Math.Max(1, monitor.WorkArea.Height)) * destH) - 4);
+                g.FillRectangle(zoneBrush, zx, zy, zw, zh);
+                g.DrawRectangle(zonePen, zx, zy, zw, zh);
+                g.DrawString((i + 1).ToString(), font, textBrush, zx + 4, zy + 3);
+
+                var labels = windows
+                    .Where(w => w.Monitor is not null
+                        && string.Equals(w.Monitor.Key, monitor.Key, StringComparison.OrdinalIgnoreCase))
+                    .Select(w => string.IsNullOrWhiteSpace(w.ExeName) ? w.Title : w.ExeName.Replace(".exe", "", StringComparison.OrdinalIgnoreCase))
+                    .Take(3)
+                    .ToArray();
+                // Occupant labels are approximate; the real stage cards stay in the live Latch window.
+                if (labels.Length > 0 && i == 0)
+                {
+                    g.DrawString(string.Join(" · ", labels), font, textBrush, zx + 4, zy + 18);
+                }
+            }
+        }
     }
 
     private static int HashThumb(Bitmap thumb)
@@ -511,3 +584,10 @@ public sealed class MonitorLivePreviewService : IDisposable
 }
 
 public sealed record MonitorLivePreviewFrame(string MonitorKey, string DataUrl);
+
+public sealed record PreviewBezelBounds(
+    string MonitorKey,
+    double Left,
+    double Top,
+    double Width,
+    double Height);
