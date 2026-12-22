@@ -181,7 +181,7 @@ public partial class MainWindow : Window
         IReadOnlyList<MonitorLivePreviewFrame> frames;
         try
         {
-            frames = await Task.Run(() => _services.LivePreview.CaptureAll(hwnd)).ConfigureAwait(true);
+            frames = _services.LivePreview.CaptureAll(hwnd);
         }
         catch
         {

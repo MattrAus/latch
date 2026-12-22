@@ -264,19 +264,10 @@ public sealed class MonitorLivePreviewService : IDisposable
 
         try
         {
-            var captured = _dxgi.TryCaptureWorkArea(monitor, desktop, scale);
-            if (!captured)
-            {
-                if (_dxgi.LastAcquireWasIdle && _desktopThumbs.ContainsKey(monitor.Key))
-                {
-                    return true;
-                }
-
-                captured = StretchCapture(desktop, workArea, srcW, srcH, thumbW, thumbH)
-                    || FallbackCapture(desktop, workArea, srcW, srcH, thumbW, thumbH);
-            }
-
-            return captured;
+            // StretchBlt honors capture exclusion and shows the windows behind Latch.
+            // DXGI duplication often paints excluded windows as a black hole.
+            return StretchCapture(desktop, workArea, srcW, srcH, thumbW, thumbH)
+                || FallbackCapture(desktop, workArea, srcW, srcH, thumbW, thumbH);
         }
         finally
         {
