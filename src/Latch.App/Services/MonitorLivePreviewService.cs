@@ -26,6 +26,7 @@ public sealed class MonitorLivePreviewService : IDisposable
     private readonly MemoryStream _jpegStream = new(48 * 1024);
     private readonly ImageCodecInfo? _jpegCodec;
     private readonly EncoderParameters _jpegParams;
+    private readonly DxgiDesktopDuplicationCapture _dxgi = new();
     private int _captureBusy;
     private bool _disposed;
 
@@ -50,7 +51,7 @@ public sealed class MonitorLivePreviewService : IDisposable
             var frames = new List<MonitorLivePreviewFrame>();
             foreach (var monitor in _monitors.GetMonitors())
             {
-                var dataUrl = TryCaptureWorkArea(monitor.Key, monitor.WorkArea, latchHwnd);
+                var dataUrl = TryCaptureWorkArea(monitor, latchHwnd);
                 if (!string.IsNullOrEmpty(dataUrl))
                 {
                     frames.Add(new MonitorLivePreviewFrame(monitor.Key, dataUrl));
@@ -84,11 +85,14 @@ public sealed class MonitorLivePreviewService : IDisposable
             _lastHashes.Clear();
             _jpegParams.Dispose();
             _jpegStream.Dispose();
+            _dxgi.Dispose();
         }
     }
 
-    private string? TryCaptureWorkArea(string monitorKey, RegionRect workArea, IntPtr latchHwnd)
+    private string? TryCaptureWorkArea(MonitorInfoDto monitor, IntPtr latchHwnd)
     {
+        var workArea = monitor.WorkArea;
+        var monitorKey = monitor.Key;
         var srcW = (int)Math.Round(workArea.Width);
         var srcH = (int)Math.Round(workArea.Height);
         if (srcW < 8 || srcH < 8)
@@ -105,8 +109,19 @@ public sealed class MonitorLivePreviewService : IDisposable
             lock (_gate)
             {
                 var thumb = GetOrCreateThumb(monitorKey, thumbW, thumbH);
-                if (!StretchCapture(thumb, workArea, srcW, srcH, thumbW, thumbH)
-                    && !FallbackCapture(thumb, workArea, srcW, srcH, thumbW, thumbH))
+                var captured = _dxgi.TryCaptureWorkArea(monitor, thumb, scale);
+                if (!captured)
+                {
+                    if (_dxgi.LastAcquireWasIdle)
+                    {
+                        return null;
+                    }
+
+                    captured = StretchCapture(thumb, workArea, srcW, srcH, thumbW, thumbH)
+                        || FallbackCapture(thumb, workArea, srcW, srcH, thumbW, thumbH);
+                }
+
+                if (!captured)
                 {
                     return null;
                 }
