@@ -332,21 +332,37 @@ public sealed class MonitorLivePreviewService : IDisposable
         var winW = Math.Max(1, rect.Right - rect.Left);
         var winH = Math.Max(1, rect.Bottom - rect.Top);
         using var latchBmp = new Bitmap(winW, winH, PixelFormat.Format32bppRgb);
+        var printed = false;
         using (var g = Graphics.FromImage(latchBmp))
         {
             var hdc = g.GetHdc();
             try
             {
-                if (!NativeMethods.PrintWindow(latchHwnd, hdc, NativeMethods.PwRenderFullContent)
-                    && !NativeMethods.PrintWindow(latchHwnd, hdc, 0))
-                {
-                    return;
-                }
+                printed = NativeMethods.PrintWindow(latchHwnd, hdc, NativeMethods.PwRenderFullContent)
+                    || NativeMethods.PrintWindow(latchHwnd, hdc, 0);
             }
             finally
             {
                 g.ReleaseHdc(hdc);
             }
+
+            if (!printed)
+            {
+                try
+                {
+                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, new Size(winW, winH), CopyPixelOperation.SourceCopy);
+                    printed = true;
+                }
+                catch
+                {
+                    return;
+                }
+            }
+        }
+
+        if (!printed)
+        {
+            return;
         }
 
         PaintNonRecursiveStage(latchBmp, desktopWithoutLatch, workArea, latchHwnd, rect, scale);
