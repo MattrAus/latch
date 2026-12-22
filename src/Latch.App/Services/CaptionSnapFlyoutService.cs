@@ -7,9 +7,10 @@ using Latch.Core.Layout;
 namespace Latch.App.Services;
 
 /// <summary>
-/// Out-of-process Win11 Snap Layouts–style flyout owned by Latch.
-/// Polls cursor position (no mouse hook / DLL injection) and shows zone cells for the
-/// monitor of the hovered top-level window when the pointer dwells on its maximize button.
+/// Latch maximize zone picker (Win11 Snap Layouts–style, out-of-process).
+/// Polls cursor position (no mouse hook / DLL injection) and shows zone cells when the
+/// pointer dwells on a window's maximize button. Native Windows snap layouts are suppressed
+/// while this feature is enabled via <see cref="WindowsSnapLayoutsPolicy"/>.
 /// </summary>
 public sealed class CaptionSnapFlyoutService : IDisposable
 {
@@ -145,12 +146,16 @@ public sealed class CaptionSnapFlyoutService : IDisposable
     {
         var under = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
         var root = WindowPlacement.GetRoot(under);
-        if (!WindowSnapper.IsSnappable(root)
-            || !TryGetMaximizeRect(root, out var maxRect)
-            || !CaptionButtonBounds.ContainsPoint(maxRect, x, y))
+        if (!WindowSnapper.IsSnappable(root) || !IsPointerOverMaximize(root, x, y))
         {
             ResetHoverTracking();
             return;
+        }
+
+        // Geometry is best-effort for leave tracking; hit-test already confirmed the button.
+        if (!TryGetMaximizeRect(root, out var maxRect))
+        {
+            maxRect = SyntheticMaximizeRect(x, y);
         }
 
         if (_hoverHwnd != root)
@@ -175,7 +180,8 @@ public sealed class CaptionSnapFlyoutService : IDisposable
     {
         _pointerOverFlyout = _flyout.ContainsScreenPoint(x, y);
         var overMaximize = _hoverHwnd != IntPtr.Zero
-                           && CaptionButtonBounds.ContainsPoint(_maximizeRect, x, y);
+                           && (CaptionButtonBounds.ContainsPoint(_maximizeRect, x, y)
+                               || IsPointerOverMaximize(_hoverHwnd, x, y));
 
         if (_pointerOverFlyout || overMaximize)
         {
@@ -252,6 +258,17 @@ public sealed class CaptionSnapFlyoutService : IDisposable
         }
     }
 
+    private static bool IsPointerOverMaximize(IntPtr root, int x, int y)
+    {
+        if (WindowSnapper.IsLatchMainWindow(root))
+        {
+            return TryGetLatchMaximizeButton(root, out var latchRect)
+                   && CaptionButtonBounds.ContainsPoint(latchRect, x, y);
+        }
+
+        return CaptionButtonBounds.IsPointerOverMaximizeButton(root, x, y);
+    }
+
     private static bool TryGetMaximizeRect(IntPtr root, out NativeMethods.Rect maxRect)
     {
         if (WindowSnapper.IsLatchMainWindow(root))
@@ -261,6 +278,15 @@ public sealed class CaptionSnapFlyoutService : IDisposable
 
         return CaptionButtonBounds.TryGetMaximizeButtonScreenRect(root, out maxRect);
     }
+
+    private static NativeMethods.Rect SyntheticMaximizeRect(int x, int y) =>
+        new()
+        {
+            Left = x - 12,
+            Top = y - 12,
+            Right = x + 12,
+            Bottom = y + 12,
+        };
 
     /// <summary>
     /// Latch draws its own caption buttons (44px each: minimize, maximize, close) in the web title bar.
@@ -320,6 +346,8 @@ public sealed class CaptionSnapFlyoutService : IDisposable
         SetTimerInterval(IdlePollInterval);
         _flyout.HideFlyout();
     }
+
+    public void DismissForDisplayChange() => Dismiss();
 
     public void Dispose()
     {

@@ -10,6 +10,7 @@ import {
   RefreshCwIcon,
 } from "lucide-react"
 import {
+  formatDownloadTransfer,
   formatUpdateBytes,
   resolveUpdateBannerState,
 } from "@/components/latch/update-banner"
@@ -44,6 +45,7 @@ interface AboutDialogProps {
   onApplyPendingUpdate: () => void
   onRequestRestart: (version: string) => void
   onSaveUpdateSettings: (checkOnStartup: boolean) => void
+  onOpenLogsFolder: () => void
 }
 
 export function AboutDialog({
@@ -59,6 +61,7 @@ export function AboutDialog({
   onApplyPendingUpdate,
   onRequestRestart,
   onSaveUpdateSettings,
+  onOpenLogsFolder,
 }: AboutDialogProps) {
   const versionCore = appVersion.split("+")[0] ?? appVersion
   const isPreRelease =
@@ -72,6 +75,10 @@ export function AboutDialog({
   const downloadProgress = Math.max(
     0,
     Math.min(100, updates.downloadProgress ?? 0)
+  )
+  const transferLabel = formatDownloadTransfer(
+    downloadProgress,
+    updates.pendingSizeBytes
   )
   const isLatestMessage = updates.lastCheckMessage
     .toLowerCase()
@@ -155,18 +162,27 @@ export function AboutDialog({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">
                           {updateMode === "ready"
-                            ? "Update installed"
+                            ? "Ready to restart"
                             : updateMode === "downloading"
-                              ? "Installing update"
+                              ? "Downloading"
                               : "Update available"}
                         </span>
                         {targetVersion ? (
-                          <span className="rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[11px] font-semibold text-primary">
+                          <button
+                            type="button"
+                            onClick={onOpenReleaseNotes}
+                            title={`View Latch v${targetVersion} release notes`}
+                            className="cursor-pointer rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[11px] font-semibold text-primary transition-colors hover:border-primary/60 hover:bg-primary/25"
+                          >
                             v{targetVersion}
-                          </span>
+                          </button>
                         ) : null}
-                        {updateMode === "available" && sizeLabel ? (
-                          <span className="font-mono text-[11px] text-muted-foreground">
+                        {updateMode === "downloading" && transferLabel ? (
+                          <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                            {transferLabel}
+                          </span>
+                        ) : updateMode === "available" && sizeLabel ? (
+                          <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                             {sizeLabel}
                           </span>
                         ) : null}
@@ -211,7 +227,7 @@ export function AboutDialog({
                       className="shrink-0 shadow-2xs"
                     >
                       <DownloadIcon data-icon="inline-start" />
-                      Install v{targetVersion}
+                      Install
                     </Button>
                   )}
                 </div>
@@ -283,6 +299,14 @@ export function AboutDialog({
                 Feature request
               </Button>
             </div>
+            <Button
+              variant="outline"
+              size="xs"
+              className="h-7 w-full"
+              onClick={onOpenLogsFolder}
+            >
+              Open logs folder
+            </Button>
 
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/25 bg-primary/[0.06] px-3 py-2">
               <div className="min-w-0 space-y-0.5">

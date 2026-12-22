@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AppWindowIcon,
+  ClipboardPasteIcon,
   CopyIcon,
+  DownloadIcon,
   EyeIcon,
   HomeIcon,
   LayoutGridIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
+  SaveIcon,
   SparklesIcon,
   Trash2Icon,
   UnlinkIcon,
+  UploadIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import {
@@ -68,6 +72,7 @@ import {
   type KnownAppDto,
   type OpenWindowDto,
   type PresetItemDto,
+  type WorkspaceProfileDto,
   type ZoneDto,
 } from "@/lib/bridge"
 import { cn } from "@/lib/utils"
@@ -104,6 +109,7 @@ interface PresetGalleryProps {
   onSetDefaultLayout?: (presetName: string | null) => void
   onSaveRule?: (rule: AppRuleItemDto, originalExeName?: string) => void
   onRemoveRule?: (exeName: string) => void
+  workspaceProfiles?: WorkspaceProfileDto[]
 }
 
 interface DisplayPresetCardItem extends PresetItemDto {
@@ -139,7 +145,16 @@ export function PresetGallery({
   onSetDefaultLayout,
   onSaveRule,
   onRemoveRule,
+  workspaceProfiles = [],
 }: PresetGalleryProps) {
+  const importInputRef = useRef<HTMLInputElement>(null)
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteJson, setPasteJson] = useState("")
+  const [workspaceSaveOpen, setWorkspaceSaveOpen] = useState(false)
+  const [workspaceSaveName, setWorkspaceSaveName] = useState("Coding")
+  const [workspaceDeleteTarget, setWorkspaceDeleteTarget] = useState<
+    string | null
+  >(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState("")
   const [templateName, setTemplateName] = useState(SCRATCH_TEMPLATE_VALUE)
@@ -194,7 +209,7 @@ export function PresetGallery({
     [presets]
   )
 
-  // Ensure custom layouts and any unsaved active layout (e.g. Auto-Fit) are immediately visible up front
+  // Ensure custom layouts and any unsaved active layout (e.g. Aspect Columns) are visible up front
   const orderedCards = useMemo<DisplayPresetCardItem[]>(() => {
     const normalizedActive = activePresetName.trim().toLowerCase()
     const hasMatchingPreset = presets.some(
@@ -320,6 +335,48 @@ export function PresetGallery({
     setActivateSelection(null)
   }
 
+  const dispatchImportJson = useCallback((text: string) => {
+    try {
+      const parsed = JSON.parse(text) as { schema?: string; type?: string }
+      if (parsed.schema === "latch-layout/v1") {
+        sendCommand({ type: "importLayouts", json: text })
+        return
+      }
+
+      if (
+        parsed.type === "columns" ||
+        parsed.type === "rows" ||
+        parsed.type === "grid" ||
+        (Array.isArray(parsed) &&
+          parsed.some(
+            (item) =>
+              item &&
+              typeof item === "object" &&
+              "type" in item &&
+              typeof (item as { type?: string }).type === "string"
+          ))
+      ) {
+        sendCommand({ type: "importFancyZones", json: text })
+        return
+      }
+
+      toast.error("Unrecognized layout JSON (latch-layout/v1 or FancyZones).")
+    } catch {
+      toast.error("Invalid layout JSON.")
+    }
+  }, [])
+
+  useEffect(() => {
+    return subscribeHostEvents((evt) => {
+      if (evt.type === "layoutExport") {
+        void navigator.clipboard
+          .writeText(evt.json)
+          .then(() => toast.success("Layout package copied to clipboard."))
+          .catch(() => toast.info("Layout exported — clipboard copy blocked."))
+      }
+    })
+  }, [])
+
   useEffect(() => {
     if (!activatePresetName) {
       return
@@ -388,15 +445,149 @@ export function PresetGallery({
               ) : null}
             </div>
 
-            <Button
-              variant="outline"
-              size="xs"
-              className="h-7 shrink-0 px-2.5 text-xs"
-              onClick={() => openCreateDialog()}
-            >
-              <PlusIcon data-icon="inline-start" />
-              New Layout
-            </Button>
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-7 px-2 text-xs"
+                title="Export custom layouts (latch-layout/v1)"
+                onClick={() => sendCommand({ type: "exportLayouts" })}
+              >
+                <DownloadIcon className="size-3.5" />
+                Export
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      className="h-7 px-2 text-xs"
+                      title="Import layouts from file or clipboard"
+                    />
+                  }
+                >
+                  <UploadIcon className="size-3.5" />
+                  Import
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[10.5rem]">
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      onClick={() => importInputRef.current?.click()}
+                    >
+                      <UploadIcon className="size-3.5" />
+                      File…
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setPasteJson("")
+                        setPasteOpen(true)
+                      }}
+                    >
+                      <ClipboardPasteIcon className="size-3.5" />
+                      Paste
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      className="h-7 px-2 text-xs"
+                      title="Save or restore open windows in zones"
+                    />
+                  }
+                >
+                  Workspaces
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[14rem]">
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setWorkspaceSaveName(
+                          workspaceProfiles[0]?.name ?? "Coding"
+                        )
+                        setWorkspaceSaveOpen(true)
+                      }}
+                    >
+                      <SaveIcon className="size-3.5" />
+                      Save current…
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                  {workspaceProfiles.length > 0 ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuGroup>
+                        {workspaceProfiles.map((profile) => (
+                          <DropdownMenuItem
+                            key={profile.name}
+                            className="justify-between gap-2"
+                            onClick={() => {
+                              sendCommand({
+                                type: "restoreWorkspaceProfile",
+                                name: profile.name,
+                              })
+                              toast(`Restoring “${profile.name}”…`)
+                            }}
+                          >
+                            <span className="min-w-0 truncate">
+                              Restore {profile.name}
+                            </span>
+                            <button
+                              type="button"
+                              className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                              title={`Delete ${profile.name}`}
+                              onClick={(e) => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                setWorkspaceDeleteTarget(profile.name)
+                              }}
+                            >
+                              <Trash2Icon className="size-3" />
+                            </button>
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    </>
+                  ) : (
+                    <>
+                      <DropdownMenuSeparator />
+                      <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
+                        No saved workspaces yet
+                      </div>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-7 shrink-0 px-2.5 text-xs"
+                onClick={() => openCreateDialog()}
+              >
+                <PlusIcon data-icon="inline-start" />
+                New Layout
+              </Button>
+            </div>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                const reader = new FileReader()
+                reader.onload = () => {
+                  dispatchImportJson(String(reader.result ?? ""))
+                  e.target.value = ""
+                }
+                reader.readAsText(file)
+              }}
+            />
           </div>
 
           {/* Container-Responsive Visual Layout Grid */}
@@ -557,7 +748,7 @@ export function PresetGallery({
                         )}
                       >
                         {preset.isAdHocActive
-                          ? "Auto"
+                          ? "Unsaved"
                           : isDefault
                             ? "Default"
                             : preset.isCustom
@@ -750,6 +941,114 @@ export function PresetGallery({
           </div>
         </div>
       </section>
+
+      <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Paste layout JSON</DialogTitle>
+            <DialogDescription>
+              Paste a latch-layout/v1 export or FancyZones columns/rows/grid
+              template.
+            </DialogDescription>
+          </DialogHeader>
+          <textarea
+            className="min-h-40 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"
+            value={pasteJson}
+            onChange={(e) => setPasteJson(e.target.value)}
+            placeholder='{"schema":"latch-layout/v1", ...}'
+          />
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                dispatchImportJson(pasteJson.trim())
+                setPasteOpen(false)
+              }}
+            >
+              Import
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={workspaceSaveOpen} onOpenChange={setWorkspaceSaveOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Save workspace</DialogTitle>
+            <DialogDescription>
+              Snapshot which open apps sit in which zones so you can restore
+              them later.
+            </DialogDescription>
+          </DialogHeader>
+          <Field>
+            <FieldLabel htmlFor="workspace-save-name">Name</FieldLabel>
+            <Input
+              id="workspace-save-name"
+              value={workspaceSaveName}
+              onChange={(e) => setWorkspaceSaveName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  const name = workspaceSaveName.trim()
+                  if (!name) return
+                  sendCommand({ type: "saveWorkspaceProfile", name })
+                  toast(`Saving workspace “${name}”…`)
+                  setWorkspaceSaveOpen(false)
+                }
+              }}
+              placeholder="e.g. Coding"
+            />
+          </Field>
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                const name = workspaceSaveName.trim()
+                if (!name) return
+                sendCommand({ type: "saveWorkspaceProfile", name })
+                toast(`Saving workspace “${name}”…`)
+                setWorkspaceSaveOpen(false)
+              }}
+              disabled={!workspaceSaveName.trim()}
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={workspaceDeleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setWorkspaceDeleteTarget(null)
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete workspace “{workspaceDeleteTarget}”?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This only removes the saved snapshot — open windows stay where they
+              are.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!workspaceDeleteTarget) return
+                sendCommand({
+                  type: "deleteWorkspaceProfile",
+                  name: workspaceDeleteTarget,
+                })
+                toast(`Deleted workspace “${workspaceDeleteTarget}”.`)
+                setWorkspaceDeleteTarget(null)
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Create Layout Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

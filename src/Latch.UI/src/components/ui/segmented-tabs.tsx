@@ -19,8 +19,7 @@ interface SegmentedTabsProps<T extends string> {
 }
 
 /**
- * Fluid segmented tab control inspired by 21st.dev `micka_design/tabs-base`:
- * spring-animated active pill + cursor-following hover highlight.
+ * Top NavigationView-style section switcher (WinUI top mode for ≤5 items).
  */
 export function SegmentedTabs<T extends string>({
   items,
@@ -65,7 +64,7 @@ export function SegmentedTabs<T extends string>({
       onKeyDown={handleKeyDown}
       onMouseLeave={() => setHoveredValue(null)}
       className={cn(
-        "relative inline-flex h-8 items-center rounded-lg border border-border/80 bg-muted/60 p-0.5",
+        "relative inline-flex h-8 items-center gap-0.5",
         className
       )}
     >
@@ -86,17 +85,17 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onValueChange(item.value)}
             onMouseEnter={() => setHoveredValue(item.value)}
             className={cn(
-              "relative z-10 inline-flex h-full items-center gap-1.5 rounded-[6px] px-2 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 min-[820px]:px-2.5",
+              "relative z-10 inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-sm font-normal whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isActive
                 ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground/90"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             {isHovered && !isActive ? (
               <motion.span
                 layoutId={`${layoutGroupId}-hover`}
                 transition={{ type: "spring", stiffness: 520, damping: 40 }}
-                className="pointer-events-none absolute inset-0 -z-10 rounded-[6px] bg-foreground/[0.045]"
+                className="pointer-events-none absolute inset-0 -z-10 rounded-[4px] bg-foreground/[0.04]"
               />
             ) : null}
 
@@ -104,7 +103,7 @@ export function SegmentedTabs<T extends string>({
               <motion.span
                 layoutId={`${layoutGroupId}-active`}
                 transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                className="pointer-events-none absolute inset-0 -z-10 rounded-[6px] border border-border/80 bg-background shadow-2xs"
+                className="pointer-events-none absolute inset-0 -z-10 rounded-[4px] bg-foreground/[0.06]"
               />
             ) : null}
 
@@ -117,10 +116,10 @@ export function SegmentedTabs<T extends string>({
             {typeof item.count === "number" && item.count > 0 ? (
               <span
                 className={cn(
-                  "inline-flex min-w-4 shrink-0 items-center justify-center rounded-full px-1.5 py-px font-mono text-[10px] font-medium leading-none tabular-nums",
+                  "inline-flex min-w-4 shrink-0 items-center justify-center rounded-[4px] px-1.5 py-px font-mono text-[11px] font-medium leading-none tabular-nums",
                   isActive
-                    ? "border border-primary/25 bg-primary/12 text-primary"
-                    : "border border-transparent bg-muted/90 text-muted-foreground"
+                    ? "bg-primary/15 text-primary"
+                    : "bg-muted text-muted-foreground"
                 )}
               >
                 {item.count}

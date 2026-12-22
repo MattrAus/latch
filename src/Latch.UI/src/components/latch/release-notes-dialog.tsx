@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import { ReleaseNotes } from "@/components/latch/release-notes"
 import {
+  formatDownloadTransfer,
   formatUpdateBytes,
   resolveUpdateBannerState,
 } from "@/components/latch/update-banner"
@@ -48,6 +49,10 @@ export function ReleaseNotesDialog({
   const downloadProgress = Math.max(
     0,
     Math.min(100, updates.downloadProgress ?? 0)
+  )
+  const transferLabel = formatDownloadTransfer(
+    downloadProgress,
+    updates.pendingSizeBytes
   )
 
   return (
@@ -107,7 +112,9 @@ export function ReleaseNotesDialog({
                   : `Downloading Latch v${targetVersion}…`}
               </span>
               <span className="font-mono font-medium text-primary tabular-nums">
-                {downloadProgress}%
+                {transferLabel && downloadProgress < 100
+                  ? `${transferLabel} · ${downloadProgress}%`
+                  : `${downloadProgress}%`}
               </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-primary/20">
@@ -152,16 +159,21 @@ export function ReleaseNotesDialog({
                 }}
               >
                 <RefreshCwIcon data-icon="inline-start" />
-                Restart to apply
+                Restart
               </Button>
             ) : updateMode === "available" ? (
               <Button
                 size="sm"
                 onClick={onApplyPendingUpdate}
                 disabled={updates.checkInProgress}
+                aria-label={
+                  targetVersion
+                    ? `Install Latch v${targetVersion}`
+                    : "Install update"
+                }
               >
                 <DownloadIcon data-icon="inline-start" />
-                Install v{targetVersion}
+                Install
               </Button>
             ) : null}
           </div>

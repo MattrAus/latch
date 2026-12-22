@@ -4,7 +4,7 @@ First-party, zero-PII anonymous telemetry receiver for **Latch**.
 
 - **Zero personal data**: Never reads or stores IP addresses, usernames, machine names, window titles, `.exe` names, or file paths.
 - **Endpoints**:
-  - `POST /v1/event` — receives anonymous `install`, `update`, and `heartbeat` snapshots from opted-in Latch clients (`https://.../v1/event`).
+  - `POST /v1/event` — receives anonymous `install`, `update`, and `heartbeat` snapshots from opted-in Latch clients (`https://.../v1/event`). Requires header `X-Latch-Ingest-Token` matching the `INGEST_TOKEN` secret.
   - `GET /v1/stats` — returns live aggregate counts (total installs, 30-day active, version distribution, update events, setting adoption %, display aspect ratios). Protected by `Authorization: Bearer <STATS_BEARER_TOKEN>`.
   - `GET /health` — liveness probe.
 
@@ -23,7 +23,11 @@ pnpm dlx wrangler d1 execute latch-telemetry-db --remote --file=./schema.sql
 # 3) Set a private bearer token so you can query GET /v1/stats
 pnpm dlx wrangler secret put STATS_BEARER_TOKEN
 
-# 4) Generate binding types & deploy
+# 4) Set the ingest token. POST /v1/event rejects every caller until this is set.
+#    Pack Latch with the same value in LATCH_TELEMETRY_INGEST_TOKEN (not committed).
+pnpm dlx wrangler secret put INGEST_TOKEN
+
+# 5) Generate binding types & deploy
 pnpm run cf-typegen
 pnpm run deploy
 ```

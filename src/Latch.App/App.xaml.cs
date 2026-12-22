@@ -1,6 +1,9 @@
 using System.IO;
+using System.Windows.Threading;
+using Latch.App.Cli;
 using Latch.App.Native;
 using Latch.App.Services;
+using Latch.Core.Config;
 using Velopack;
 
 namespace Latch.App;
@@ -16,6 +19,15 @@ public partial class App : System.Windows.Application
     [STAThread]
     private static void Main(string[] args)
     {
+#if DEBUG
+        DebugEnvLoader.EnsureLoaded();
+#endif
+        // Headless CLI that must not start the WPF UI / Velopack host loop.
+        if (LatchCli.TryHandleEarly(args))
+        {
+            return;
+        }
+
         VelopackApp.Build()
             .OnBeforeUninstallFastCallback(_ =>
             {
@@ -45,6 +57,18 @@ public partial class App : System.Windows.Application
                 catch
                 {
                     // Best-effort brand.ico cleanup.
+                }
+
+                try
+                {
+                    // Uninstall only. Velopack auto-update uses --veloapp-updated and never runs this callback.
+                    UserDataCleanup.CleanupAfterUninstall(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+                }
+                catch
+                {
+                    // Best-effort WebView2 cache cleanup. Roaming config is kept.
                 }
             })
             .Run();
@@ -105,8 +129,17 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        LatchLog.Initialize();
+        LatchLog.Info("Latch starting.");
+        RegisterCrashHandlers();
+
         _services = new AppServices();
         GitHubTokenStore.DeleteLegacyTokenFileIfPresent();
+        if (!string.IsNullOrWhiteSpace(_services.Config.LastLoadNotice))
+        {
+            LatchLog.Warn(_services.Config.LastLoadNotice);
+        }
+
         var general = _services.Config.General;
 
         // Auto-elevate on manual launches when the user opted into Always Run as Administrator.
@@ -152,6 +185,11 @@ public partial class App : System.Windows.Application
         _services.StartUi(main);
         _ = _services.Telemetry.RecordStartupOrTransitionAsync();
         _ = main.RunStartupUpdateCheckAsync();
+
+        if (LatchCli.WantsDeferredCommand(e.Args))
+        {
+            LatchCli.RunDeferred(_services, e.Args);
+        }
     }
 
     private bool TryAcquireSingleInstanceLock(bool waitForRelaunch)
@@ -205,8 +243,48 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(System.Windows.ExitEventArgs e)
     {
+        LatchLog.Info("Latch exiting.");
         _services?.Dispose();
         ReleaseSingleInstanceLock();
         base.OnExit(e);
+    }
+
+    private void RegisterCrashHandlers()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        LatchLog.Error("Unhandled UI exception.", e.Exception);
+        try
+        {
+            System.Windows.MessageBox.Show(
+                "Latch hit an unexpected error and will keep running in the tray. Details were written to the logs folder.",
+                "Latch",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Warning);
+        }
+        catch
+        {
+            // Ignore UI failures while reporting.
+        }
+
+        e.Handled = true;
+    }
+
+    private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        LatchLog.Error(
+            e.IsTerminating ? "Fatal unhandled exception." : "Unhandled exception.",
+            e.ExceptionObject as Exception);
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        LatchLog.Error("Unobserved task exception.", e.Exception);
+        e.SetObserved();
     }
 }

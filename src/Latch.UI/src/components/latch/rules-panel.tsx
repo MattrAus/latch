@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
+  ChevronDownIcon,
   Gamepad2Icon,
   LayersIcon,
   LayoutGridIcon,
@@ -38,6 +39,11 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+import {
   Dialog,
   DialogBody,
   DialogContent,
@@ -47,16 +53,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { FieldLabel } from "@/components/ui/field"
-import {
-  SegmentedTabs,
-  type SegmentedTabItem,
-} from "@/components/ui/segmented-tabs"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   sendCommand,
   subscribeHostEvents,
   type AppRuleItemDto,
+  type AppRuleTrigger,
   type KnownAppDto,
   type MonitorDto,
   type OpenWindowDto,
@@ -77,36 +80,91 @@ interface RulesPanelProps {
   onRemoveRule: (exeName: string) => void
 }
 
-function ruleWithSnapMode(rule: AppRuleItemDto, nextMode: SnapMode): AppRuleItemDto {
-  return {
-    ...rule,
-    snapMode: nextMode,
-    targetZoneIndex:
-      nextMode === "none" ? null : rule.targetZoneIndex,
-    forceSeconds:
-      nextMode === "forceBorderless"
-        ? (rule.forceSeconds ?? 0)
-        : null,
+function snapModeLabel(mode: SnapMode): string {
+  switch (mode) {
+    case "forceBorderless":
+      return "Borderless"
+    case "none":
+      return "Layout only"
+    case "soft":
+      return "Snap"
+    default: {
+      const _exhaustive: never = mode
+      return _exhaustive
+    }
   }
 }
 
-const SNAP_MODE_TABS: readonly SegmentedTabItem<SnapMode>[] = [
+function zoneTargetLabel(
+  rule: AppRuleItemDto,
+  highlightedZone: number | null
+): string | null {
+  if (rule.snapMode === "none") return null
+  if (highlightedZone !== null) return `Zone ${highlightedZone + 1}`
+  return "Auto zone"
+}
+
+const SNAP_MODE_OPTIONS: readonly {
+  value: SnapMode
+  label: string
+  description: string
+  icon: ReactNode
+}[] = [
   {
     value: "soft",
     label: "Snap to Zone",
-    icon: <LayoutGridIcon />,
+    description: "Place the window into a zone",
+    icon: <LayoutGridIcon className="size-3.5" />,
   },
   {
     value: "forceBorderless",
     label: "Borderless Game",
-    icon: <Gamepad2Icon />,
+    description: "Needs Borderless Windowed. Elevated games need Latch as Admin.",
+    icon: <Gamepad2Icon className="size-3.5" />,
   },
   {
     value: "none",
     label: "Layout Only",
-    icon: <LayersIcon />,
+    description: "Switch layout without moving the window",
+    icon: <LayersIcon className="size-3.5" />,
   },
 ]
+
+const TRIGGER_OPTIONS: readonly {
+  value: AppRuleTrigger
+  label: string
+  description: string
+}[] = [
+  {
+    value: "shown",
+    label: "On launch",
+    description: "When the window first appears",
+  },
+  {
+    value: "focus",
+    label: "On focus",
+    description: "Each time the window is focused",
+  },
+  {
+    value: "restore",
+    label: "On restore",
+    description: "When restored from minimize",
+  },
+]
+
+function hasAdvancedOverrides(opts: {
+  trigger: AppRuleTrigger
+  delayMs: number
+  flash: boolean
+  stealFocus: boolean
+}): boolean {
+  return (
+    opts.trigger !== "shown" ||
+    opts.delayMs !== 0 ||
+    !opts.flash ||
+    !opts.stealFocus
+  )
+}
 
 export function RulesPanel({
   rules,
@@ -123,6 +181,7 @@ export function RulesPanel({
   const [editingOriginalExe, setEditingOriginalExe] = useState<
     string | undefined
   >(undefined)
+  const [editingEnabled, setEditingEnabled] = useState(true)
   const [exeName, setExeName] = useState("")
   const [exePath, setExePath] = useState<string | null>(null)
   const [customMeta, setCustomMeta] = useState<{
@@ -136,10 +195,13 @@ export function RulesPanel({
   )
   const [monitorValue, setMonitorValue] = useState<string>("auto")
   const [targetZoneValue, setTargetZoneValue] = useState<string>("0")
-  const [forceDurationValue, setForceDurationValue] = useState<string>("0")
   const [snapMode, setSnapMode] = useState<SnapMode>("soft")
   const [flash, setFlash] = useState(true)
   const [restoreOnClose, setRestoreOnClose] = useState(true)
+  const [trigger, setTrigger] = useState<AppRuleTrigger>("shown")
+  const [delayMs, setDelayMs] = useState(0)
+  const [stealFocus, setStealFocus] = useState(true)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [hoveredExe, setHoveredExe] = useState<string | null>(null)
   const [prevDraftExe, setPrevDraftExe] = useState<string | null>(null)
 
@@ -209,6 +271,7 @@ export function RulesPanel({
 
   const loadRuleIntoForm = (rule: AppRuleItemDto) => {
     setEditingOriginalExe(rule.exeName)
+    setEditingEnabled(rule.enabled !== false)
     setExeName(rule.exeName)
     setExePath(rule.exePath ?? null)
     setCustomMeta(
@@ -225,12 +288,20 @@ export function RulesPanel({
     setTargetZoneValue(
       rule.targetZoneIndex === null ? "auto" : String(rule.targetZoneIndex)
     )
-    setForceDurationValue(
-      rule.forceSeconds === null ? "0" : String(rule.forceSeconds)
-    )
     setSnapMode(rule.snapMode)
     setFlash(rule.flash)
     setRestoreOnClose(rule.restoreOnClose)
+    setTrigger(rule.trigger ?? "shown")
+    setDelayMs(rule.delayMs ?? 0)
+    setStealFocus(rule.stealFocus ?? true)
+    setAdvancedOpen(
+      hasAdvancedOverrides({
+        trigger: rule.trigger ?? "shown",
+        delayMs: rule.delayMs ?? 0,
+        flash: rule.flash,
+        stealFocus: rule.stealFocus ?? true,
+      })
+    )
   }
 
   if (draftExeName !== prevDraftExe) {
@@ -277,10 +348,13 @@ export function RulesPanel({
             ? String(winMatch.snappedZoneIndex)
             : "0"
         )
-        setForceDurationValue("0")
         setSnapMode("soft")
         setFlash(true)
         setRestoreOnClose(true)
+        setTrigger("shown")
+        setDelayMs(0)
+        setStealFocus(true)
+        setAdvancedOpen(false)
       }
       setDialogOpen(true)
     }
@@ -321,6 +395,7 @@ export function RulesPanel({
   const openBlankRuleDialog = () => {
     const primaryMon = monitors.find((m) => m.isPrimary) ?? monitors[0]
     setEditingOriginalExe(undefined)
+    setEditingEnabled(true)
     setExeName("")
     setExePath(null)
     setCustomMeta(null)
@@ -330,10 +405,13 @@ export function RulesPanel({
     )
     setMonitorValue("auto")
     setTargetZoneValue("0")
-    setForceDurationValue("0")
     setSnapMode("soft")
     setFlash(true)
     setRestoreOnClose(true)
+    setTrigger("shown")
+    setDelayMs(0)
+    setStealFocus(true)
+    setAdvancedOpen(false)
     setDialogOpen(true)
   }
 
@@ -341,6 +419,13 @@ export function RulesPanel({
     loadRuleIntoForm(rule)
     setDialogOpen(true)
   }
+
+  const dialogHint =
+    snapMode === "none"
+      ? "Choose an app and the layout Latch should switch to when it opens."
+      : snapMode === "forceBorderless"
+        ? "Choose a game in Borderless Windowed, then click a zone. Exclusive fullscreen cannot be snapped. Elevated games need Latch as Admin."
+        : "Choose an app, then click a zone on the display to place it."
 
   const handleSelectApp = (selection: AppPickerSelection) => {
     const cleanExe = normalizeExeFilename(selection.exeName)
@@ -359,6 +444,7 @@ export function RulesPanel({
 
     onSaveRule(
       {
+        enabled: editingEnabled,
         exeName: normalizedExe,
         exePath: exePath ?? selectedKnownApp?.exePath ?? null,
         appName: selectedAppName,
@@ -369,11 +455,14 @@ export function RulesPanel({
           snapMode === "none" || targetZoneValue === "auto"
             ? null
             : Number(targetZoneValue),
-        forceSeconds:
-          snapMode === "forceBorderless" ? Number(forceDurationValue) : null,
+        forceSeconds: snapMode === "forceBorderless" ? 0 : null,
         snapMode,
         flash,
         restoreOnClose: presetName === "__keep__" ? false : restoreOnClose,
+        trigger,
+        delayMs,
+        stealFocus,
+        excludeExeNames: [],
       },
       editingOriginalExe
     )
@@ -381,12 +470,9 @@ export function RulesPanel({
     onClearDraftExe()
   }
 
-  const handleListSnapModeChange = (
-    rule: AppRuleItemDto,
-    nextMode: SnapMode
-  ) => {
-    if (nextMode === rule.snapMode) return
-    onSaveRule(ruleWithSnapMode(rule, nextMode))
+  const handleToggleRuleEnabled = (rule: AppRuleItemDto, enabled: boolean) => {
+    if ((rule.enabled !== false) === enabled) return
+    onSaveRule({ ...rule, enabled })
   }
 
   const confirmDeleteRule = (rule: AppRuleItemDto) => {
@@ -430,10 +516,12 @@ export function RulesPanel({
           </p>
         </div>
 
-        <Button size="xs" className="h-7 px-2.5" onClick={openBlankRuleDialog}>
-          <PlusIcon data-icon="inline-start" />
-          Add Rule
-        </Button>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          <Button size="xs" className="h-7 px-2.5" onClick={openBlankRuleDialog}>
+            <PlusIcon data-icon="inline-start" />
+            Add Rule
+          </Button>
+        </div>
       </div>
 
       {rules.length === 0 ? (
@@ -501,13 +589,25 @@ export function RulesPanel({
                 ? "Primary"
                 : ruleMonitor.label
               : null
+            const zoneLabel = zoneTargetLabel(rule, highlightedZone)
+            const modeLabel = snapModeLabel(rule.snapMode)
+            const isEnabled = rule.enabled !== false
+            const metaChips = [
+              modeLabel,
+              zoneLabel,
+              monitorBadgeLabel,
+              rule.restoreOnClose && rule.presetName ? "Restores" : null,
+            ].filter((chip): chip is string => Boolean(chip))
 
             return (
               <div
                 key={rule.exeName}
                 onClick={() => openEditRuleDialog(rule)}
                 onMouseEnter={() => setHoveredExe(rule.exeName)}
-                className="group/rule relative flex min-w-0 cursor-pointer items-center justify-between gap-4 overflow-hidden px-4 py-3 transition-colors"
+                className={cn(
+                  "group/rule relative flex min-w-0 cursor-pointer items-center justify-between gap-4 overflow-hidden px-4 py-3 transition-colors",
+                  !isEnabled && "opacity-60"
+                )}
               >
                 {isHovered ? (
                   <motion.div
@@ -517,7 +617,6 @@ export function RulesPanel({
                   />
                 ) : null}
 
-                {/* Left: App Icon + Friendly Name + .exe */}
                 <div className="relative z-10 flex min-w-0 flex-1 items-center gap-3">
                   <AppIconBadge
                     iconDataUrl={iconUrl}
@@ -527,117 +626,55 @@ export function RulesPanel({
                     active={knownMatch?.isRunning}
                   />
 
-                  <div className="flex min-w-0 flex-col">
-                    <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <div className="flex min-w-0 items-baseline gap-2 overflow-hidden">
                       <span className="min-w-0 truncate text-[13px] font-semibold text-foreground">
                         {displayAppName}
                       </span>
                       <span
-                        className="min-w-0 max-w-[45%] shrink truncate font-mono text-[11px] text-muted-foreground"
+                        className="min-w-0 max-w-[40%] shrink truncate font-mono text-[11px] text-muted-foreground/80"
                         title={rule.exeName}
                       >
                         {rule.exeName}
                       </span>
+                      {!isEnabled ? (
+                        <span className="shrink-0 rounded px-1 py-px text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                          Off
+                        </span>
+                      ) : null}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                      <span className="truncate">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="truncate text-xs font-medium text-foreground/80">
                         {rule.presetName
                           ? rule.presetName
                           : "Keep active layout"}
                       </span>
-
-                      {rule.snapMode !== "none" ? (
-                        <>
-                          <span className="text-border">·</span>
-                          <span
-                            className={cn(
-                              "font-medium",
-                              highlightedZone !== null
-                                ? "text-primary"
-                                : "text-muted-foreground"
-                            )}
-                          >
-                            {highlightedZone === null
-                              ? "Auto zone"
-                              : `Zone ${highlightedZone + 1}`}
-                          </span>
-                        </>
-                      ) : null}
-
-                      {monitorBadgeLabel ? (
-                        <>
-                          <span className="text-border">·</span>
-                          <span>{monitorBadgeLabel}</span>
-                        </>
-                      ) : null}
-
-                      {rule.snapMode === "forceBorderless" ? (
-                        <>
-                          <span className="text-border">·</span>
-                          <span>
-                            {rule.forceSeconds === null || rule.forceSeconds === 0
-                              ? "Pinned while open"
-                              : `Hold ${rule.forceSeconds}s`}
-                          </span>
-                        </>
-                      ) : null}
-
-                      {rule.restoreOnClose && rule.presetName ? (
-                        <>
-                          <span className="text-border">·</span>
-                          <span>Restores on exit</span>
-                        </>
-                      ) : null}
+                      {metaChips.map((chip) => (
+                        <span
+                          key={chip}
+                          className={cn(
+                            "inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium",
+                            chip.startsWith("Zone") ||
+                              chip === "Pocket" ||
+                              chip === "Left dock" ||
+                              chip === "Right dock" ||
+                              chip === "Auto zone"
+                              ? "border-primary/25 bg-primary/10 text-primary"
+                              : "border-border/70 bg-muted/40 text-muted-foreground"
+                          )}
+                        >
+                          {chip}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </div>
 
-                {/* Right: Snap mode control + zone thumbnail + hover actions */}
-                <div className="relative z-10 flex shrink-0 items-center gap-2.5">
-                  <ToggleGroup
-                    variant="outline"
-                    size="sm"
-                    spacing={0}
-                    value={[rule.snapMode]}
-                    onValueChange={(vals) => {
-                      const next = vals[0]
-                      if (
-                        next === "soft" ||
-                        next === "forceBorderless" ||
-                        next === "none"
-                      ) {
-                        handleListSnapModeChange(rule, next)
-                      }
-                    }}
-                    aria-label={`Window action for ${displayAppName}`}
-                    className="shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <ToggleGroupItem
-                      value="soft"
-                      title="Soft snap to zone"
-                      className="h-6 px-1.5 text-[10px] font-medium sm:px-2"
-                    >
-                      Soft
-                    </ToggleGroupItem>
-                    <ToggleGroupItem
-                      value="forceBorderless"
-                      title="Force borderless into zone"
-                      className="h-6 px-1.5 text-[10px] font-medium sm:px-2"
-                    >
-                      Force
-                    </ToggleGroupItem>
-                    <ToggleGroupItem
-                      value="none"
-                      title="Switch layout only"
-                      className="h-6 px-1.5 text-[10px] font-medium sm:px-2"
-                    >
-                      <span className="hidden min-[900px]:inline">Layout only</span>
-                      <span className="min-[900px]:hidden">Layout</span>
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-
+                <div
+                  className="relative z-10 flex shrink-0 items-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <LayoutMiniThumbnail
                     size="md"
                     aspectRatio={clampDisplayAspect(
@@ -652,10 +689,20 @@ export function RulesPanel({
                     dashed={!rule.presetName}
                   />
 
-                  <div
-                    className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/rule:opacity-100"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  <Switch
+                    size="sm"
+                    checked={isEnabled}
+                    onCheckedChange={(checked) =>
+                      handleToggleRuleEnabled(rule, checked)
+                    }
+                    aria-label={
+                      isEnabled
+                        ? `Disable rule for ${displayAppName}`
+                        : `Enable rule for ${displayAppName}`
+                    }
+                  />
+
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <Button
                       variant="ghost"
                       size="icon-xs"
@@ -691,23 +738,24 @@ export function RulesPanel({
           }
         }}
       >
-        <DialogContent className="gap-2.5 px-5 py-4 sm:max-w-[620px]">
-          <DialogHeader className="gap-1">
-            <DialogTitle className="text-base font-semibold">
+        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[640px]">
+          <DialogHeader className="gap-1 border-b border-border/60 px-5 py-4">
+            <DialogTitle className="text-base font-semibold tracking-tight">
               {editingOriginalExe
                 ? `Edit Launch Rule · ${selectedAppName}`
                 : "New Launch Rule"}
             </DialogTitle>
-            <DialogDescription className="text-xs">
-              Pick an application or game, then click a zone on the display to
-              choose how Latch places it.
+            <DialogDescription className="text-xs text-muted-foreground">
+              {dialogHint}
             </DialogDescription>
           </DialogHeader>
 
-          <DialogBody className="-mr-1.5 flex flex-col gap-2.5 pr-1.5">
-            {/* 1. Compact App Selector Trigger + Quick Running Strip */}
-            <div className="flex shrink-0 flex-col gap-1.5">
-              <FieldLabel className="text-xs">Application or Game</FieldLabel>
+          <DialogBody className="-mr-0.5 flex max-h-[min(70vh,640px)] flex-col gap-3 overflow-y-auto px-5 py-4 pr-4">
+            {/* App */}
+            <section className="flex shrink-0 flex-col gap-1.5">
+              <FieldLabel className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                Application
+              </FieldLabel>
               <AppPicker
                 exeName={exeName}
                 exePath={exePath}
@@ -720,127 +768,247 @@ export function RulesPanel({
                   sendCommand({ type: "browseExecutable" })
                 }
               />
-            </div>
+            </section>
 
-            {/* 2. Window Action Segmented Control (+ Progressive Borderless Hold) */}
-            <div className="flex shrink-0 flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <FieldLabel className="text-xs">Window Action</FieldLabel>
-                <SegmentedTabs
-                  items={SNAP_MODE_TABS}
-                  value={snapMode}
-                  onValueChange={setSnapMode}
-                  layoutGroupId="rule-snap-mode"
-                  aria-label="Window action when opened"
-                />
+            {/* Placement mode + progressive force hold */}
+            <section className="flex shrink-0 flex-col gap-2">
+              <FieldLabel className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                Placement
+              </FieldLabel>
+              <div
+                role="radiogroup"
+                aria-label="Window placement mode"
+                className="grid grid-cols-1 gap-1.5 sm:grid-cols-3"
+              >
+                {SNAP_MODE_OPTIONS.map((option) => {
+                  const selected = snapMode === option.value
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setSnapMode(option.value)}
+                      className={cn(
+                        "flex flex-col gap-1 rounded-lg border px-2.5 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                        selected
+                          ? "border-primary/70 bg-primary/[0.1] shadow-xs"
+                          : "border-border/80 bg-muted/15 hover:border-foreground/20 hover:bg-muted/35"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "inline-flex size-6 items-center justify-center rounded-md border",
+                          selected
+                            ? "border-primary/50 bg-primary/15 text-primary"
+                            : "border-border/80 bg-background text-muted-foreground"
+                        )}
+                      >
+                        {option.icon}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-xs font-semibold",
+                          selected ? "text-foreground" : "text-foreground/90"
+                        )}
+                      >
+                        {option.label}
+                      </span>
+                      <span className="text-[10.5px] leading-snug text-muted-foreground">
+                        {option.description}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
 
-              {snapMode === "forceBorderless" ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/[0.05] px-3 py-1.5">
-                  <div className="flex flex-col">
-                    <span className="text-xs font-medium text-foreground">
-                      Borderless Hold Duration
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {forceDurationValue === "0"
-                        ? "Snaps the game back automatically anytime it resets to fullscreen"
-                        : "Re-applies zone bounds only during initial launch"}
-                    </span>
+            </section>
+
+            {/* Zone map + layout (layout strip collapses inside stage) */}
+            <section className="flex shrink-0 flex-col gap-1.5">
+              <FieldLabel className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                {snapMode === "none" ? "Display & layout" : "Zone & layout"}
+              </FieldLabel>
+              <RuleDisplayStage
+                monitors={monitors}
+                monitorValue={monitorValue}
+                onMonitorValueChange={setMonitorValue}
+                presets={presets}
+                presetName={presetName}
+                onPresetNameChange={setPresetName}
+                snapMode={snapMode}
+                targetZoneValue={targetZoneValue}
+                onTargetZoneChange={setTargetZoneValue}
+                selectedAppName={selectedAppName}
+                selectedAppIconUrl={selectedAppIconUrl}
+                selectedExeName={exeName}
+                restoreOnClose={restoreOnClose}
+                onRestoreOnCloseChange={setRestoreOnClose}
+              />
+            </section>
+
+            {/* When it applies — collapsed by default */}
+            <Collapsible
+              open={advancedOpen}
+              onOpenChange={setAdvancedOpen}
+              className="shrink-0 overflow-hidden rounded-lg border border-border/80 bg-muted/10"
+            >
+              <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/25 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">
+                    When it applies
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {advancedOpen
+                      ? "Choose the trigger, optional wait, and extras"
+                      : [
+                          TRIGGER_OPTIONS.find((o) => o.value === trigger)
+                            ?.label ?? "On launch",
+                          delayMs === 0
+                            ? "no wait"
+                            : `wait ${delayMs / 1000}s`,
+                          !flash ? "no flash" : null,
+                          !stealFocus ? "stay in background" : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                  </p>
+                </div>
+                <ChevronDownIcon
+                  className={cn(
+                    "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                    advancedOpen && "rotate-180"
+                  )}
+                />
+              </CollapsibleTrigger>
+
+              <CollapsibleContent className="border-t border-border/70">
+                <div className="flex flex-col gap-3 px-3 py-3">
+                  <div
+                    role="radiogroup"
+                    aria-label="When this rule applies"
+                    className="grid grid-cols-1 gap-1.5 sm:grid-cols-3"
+                  >
+                    {TRIGGER_OPTIONS.map((option) => {
+                      const selected = trigger === option.value
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => setTrigger(option.value)}
+                          className={cn(
+                            "flex flex-col gap-0.5 rounded-lg border px-2.5 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                            selected
+                              ? "border-primary/70 bg-primary/[0.1] shadow-xs"
+                              : "border-border/80 bg-background/50 hover:border-foreground/20 hover:bg-muted/35"
+                          )}
+                        >
+                          <span className="text-xs font-semibold text-foreground">
+                            {option.label}
+                          </span>
+                          <span className="text-[10.5px] leading-snug text-muted-foreground">
+                            {option.description}
+                          </span>
+                        </button>
+                      )
+                    })}
                   </div>
 
-                  <ToggleGroup
-                    variant="outline"
-                    size="sm"
-                    spacing={0}
-                    value={[forceDurationValue]}
-                    onValueChange={(vals) => {
-                      if (vals[0] !== undefined) setForceDurationValue(vals[0])
-                    }}
-                  >
-                    <ToggleGroupItem value="0" className="h-7 px-2.5 text-xs">
-                      Pin while open
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="15" className="h-7 px-2.5 text-xs">
-                      15s
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="30" className="h-7 px-2.5 text-xs">
-                      30s
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
-              ) : null}
-            </div>
+                  <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-background/40 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-foreground">
+                        Then wait
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Useful if the app finishes opening after the window appears
+                      </p>
+                    </div>
+                    <ToggleGroup
+                      variant="outline"
+                      size="sm"
+                      spacing={0}
+                      value={[String(delayMs)]}
+                      onValueChange={(vals) => {
+                        if (vals[0] !== undefined) setDelayMs(Number(vals[0]))
+                      }}
+                      className="shrink-0 justify-start"
+                    >
+                      <ToggleGroupItem value="0" className="h-7 px-2.5 text-xs">
+                        None
+                      </ToggleGroupItem>
+                      <ToggleGroupItem
+                        value="500"
+                        className="h-7 px-2.5 text-xs"
+                      >
+                        0.5s
+                      </ToggleGroupItem>
+                      <ToggleGroupItem
+                        value="1500"
+                        className="h-7 px-2.5 text-xs"
+                      >
+                        1.5s
+                      </ToggleGroupItem>
+                      <ToggleGroupItem
+                        value="3000"
+                        className="h-7 px-2.5 text-xs"
+                      >
+                        3s
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  </div>
 
-            {/* 3. Spatial Display, Interactive Zone Map & Attached Layout Strip */}
-            <RuleDisplayStage
-              monitors={monitors}
-              monitorValue={monitorValue}
-              onMonitorValueChange={setMonitorValue}
-              presets={presets}
-              presetName={presetName}
-              onPresetNameChange={setPresetName}
-              snapMode={snapMode}
-              targetZoneValue={targetZoneValue}
-              onTargetZoneChange={setTargetZoneValue}
-              selectedAppName={selectedAppName}
-              selectedAppIconUrl={selectedAppIconUrl}
-              selectedExeName={exeName}
-            />
-
-            {/* 4. Compact Trigger Behavior Toggles */}
-            <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2">
-              <label
-                htmlFor="rule-restore-switch"
-                className={cn(
-                  "flex cursor-pointer items-center justify-between gap-2.5 rounded-md border bg-muted/20 px-3 py-1.5 transition-colors hover:bg-muted/35",
-                  presetName === "__keep__" && "cursor-not-allowed opacity-55"
-                )}
-              >
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-xs font-medium text-foreground">
-                    Restore layout on exit
-                  </span>
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    {presetName === "__keep__"
-                      ? "Select a layout above to enable"
-                      : "Reverts when app closes"}
-                  </span>
+                  <div className="overflow-hidden rounded-lg border border-border/70 bg-background/40">
+                    <label
+                      htmlFor="rule-flash-switch"
+                      className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-muted/30"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-foreground">
+                          Flash zones
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Briefly highlight zones when the rule fires
+                        </p>
+                      </div>
+                      <Switch
+                        id="rule-flash-switch"
+                        size="sm"
+                        checked={flash}
+                        onCheckedChange={setFlash}
+                      />
+                    </label>
+                    <label
+                      htmlFor="rule-steal-focus-switch"
+                      className="flex cursor-pointer items-center justify-between gap-3 border-t border-border/60 px-3 py-2.5 transition-colors hover:bg-muted/30"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-foreground">
+                          Bring window forward
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Focus the matched window after placing it
+                        </p>
+                      </div>
+                      <Switch
+                        id="rule-steal-focus-switch"
+                        size="sm"
+                        checked={stealFocus}
+                        onCheckedChange={setStealFocus}
+                      />
+                    </label>
+                  </div>
                 </div>
-                <Switch
-                  id="rule-restore-switch"
-                  size="sm"
-                  disabled={presetName === "__keep__"}
-                  checked={presetName !== "__keep__" && restoreOnClose}
-                  onCheckedChange={setRestoreOnClose}
-                />
-              </label>
-
-              <label
-                htmlFor="rule-flash-switch"
-                className="flex cursor-pointer items-center justify-between gap-2.5 rounded-md border bg-muted/20 px-3 py-1.5 transition-colors hover:bg-muted/35"
-              >
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-xs font-medium text-foreground">
-                    Flash zones on trigger
-                  </span>
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    Briefly previews active zones
-                  </span>
-                </div>
-                <Switch
-                  id="rule-flash-switch"
-                  size="sm"
-                  checked={flash}
-                  onCheckedChange={setFlash}
-                />
-              </label>
-            </div>
+              </CollapsibleContent>
+            </Collapsible>
           </DialogBody>
 
-          <DialogFooter className="border-t border-border/40 pt-2.5">
+          <DialogFooter className="border-t border-border/60 px-5 py-3">
             <Button
               onClick={handleSubmit}
               disabled={!normalizeExeFilename(exeName)}
+              className="min-w-[140px]"
             >
               {editingOriginalExe ? "Save Changes" : "Add Rule"}
             </Button>

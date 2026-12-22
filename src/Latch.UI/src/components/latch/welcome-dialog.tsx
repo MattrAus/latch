@@ -41,7 +41,8 @@ interface ParsedPayload {
   monitorCount: number
   primaryAspect: string
   settings: {
-    shiftDragSnap: boolean
+    dragSnapEnabled: boolean
+    dragSnapModifiers: number
     snapOnMaximize: boolean
     captionSnapFlyout: boolean
     animateWindowSnap: boolean
@@ -74,7 +75,10 @@ function parsePreviewPayload(
       monitorCount: parsed.monitorCount ?? 1,
       primaryAspect: parsed.primaryAspect ?? "16:9",
       settings: {
-        shiftDragSnap: s?.shiftDragSnap ?? true,
+        dragSnapEnabled:
+          typeof s?.dragSnapEnabled === "boolean" ? s.dragSnapEnabled : true,
+        dragSnapModifiers:
+          typeof s?.dragSnapModifiers === "number" ? s.dragSnapModifiers : 0x0004,
         snapOnMaximize: s?.snapOnMaximize ?? true,
         captionSnapFlyout: s?.captionSnapFlyout ?? true,
         animateWindowSnap: s?.animateWindowSnap ?? true,
@@ -97,7 +101,8 @@ function parsePreviewPayload(
       monitorCount: 1,
       primaryAspect: "16:9",
       settings: {
-        shiftDragSnap: true,
+        dragSnapEnabled: true,
+        dragSnapModifiers: 0x0004,
         snapOnMaximize: true,
         captionSnapFlyout: true,
         animateWindowSnap: true,
@@ -131,10 +136,9 @@ export function WelcomeDialog({
   telemetryPreviewJson,
   onComplete,
 }: WelcomeDialogProps) {
-  const [alwaysRunAsAdmin, setAlwaysRunAsAdmin] = useState(true)
+  const [alwaysRunAsAdmin, setAlwaysRunAsAdmin] = useState(false)
   const [startWithWindows, setStartWithWindows] = useState(true)
-  // Gated opt-out: pre-checked ON, zero network requests fire until user clicks Get Started
-  const [telemetryEnabled, setTelemetryEnabled] = useState(true)
+  const [telemetryEnabled, setTelemetryEnabled] = useState(false)
   const [inspectingPayload, setInspectingPayload] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -266,8 +270,10 @@ export function WelcomeDialog({
                 <JsonKey name="settings" />: {"{"}
               </div>
               <div className="pl-6">
-                <JsonKey name="shiftDragSnap" />:{" "}
-                <JsonVal value={payload.settings.shiftDragSnap} />,{" "}
+                <JsonKey name="dragSnapEnabled" />:{" "}
+                <JsonVal value={payload.settings.dragSnapEnabled} />,{" "}
+                <JsonKey name="dragSnapModifiers" />:{" "}
+                <JsonVal value={payload.settings.dragSnapModifiers} />,{" "}
                 <JsonKey name="snapOnMaximize" />:{" "}
                 <JsonVal value={payload.settings.snapOnMaximize} />,
               </div>
@@ -385,8 +391,7 @@ export function WelcomeDialog({
                     </button>
                   </div>
                   <p className="text-[11px] leading-snug text-muted-foreground">
-                    Anonymous install, update, and setting counts — nothing sent
-                    before Get Started.
+                    Off until you turn this on. Nothing is sent before Get Started.
                   </p>
                 </div>
               </div>

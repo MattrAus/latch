@@ -29,7 +29,7 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
 ## Highlights
 
 - **Visual Zone Studio & Aspect Locks** — Split any display horizontally or vertically, drag seams live on screen, or lock a zone to exact `16:9`, `16:10`, `21:9`, or `4:3` proportions.
-- **Borderless Game Pinning (`Force` Mode)** — Strips `WS_CAPTION` / `WS_THICKFRAME` / `WS_EX_TOPMOST` and uses event-driven Win32 `WINEVENT_OUTOFCONTEXT` hooks scoped to the game's PID (`0` background polls/sec during gameplay) to snap games right back if resolution or graphics settings reset the window.
+- **Borderless Game Pinning (`Force` Mode)** — Requires the game in **Borderless Windowed** (exclusive fullscreen cannot be snapped). Strips `WS_CAPTION` / `WS_THICKFRAME` / `WS_EX_TOPMOST` and uses event-driven Win32 `WINEVENT_OUTOFCONTEXT` hooks scoped to the game's PID (`0` background polls/sec during gameplay) to snap games right back if resolution or graphics settings reset the window. Elevated games need Latch running as Administrator.
 - **App & Game Launch Rules** — Automatically switch monitor layouts when a specific `.exe` opens, snap or pin it into a target zone, and restore your everyday desktop layout as soon as the game exits.
 - **Effortless Everyday Snapping**
   - **Shift + Drag** any window into a live glass zone overlay
@@ -62,15 +62,43 @@ All shortcuts can be customized or disabled in the **Shortcuts** tab using nativ
 
 | Shortcut | Action |
 | --- | --- |
-| `Shift` + Drag Window | Preview zones and snap window on release |
+| `Shift` + Drag Window | Preview zones and snap window on release (mouse wheel / `1`–`9` switch presets while dragging) |
 | `Win` + `Left` / `Right` / `Up` / `Down` | Move focused window to adjacent zone |
 | `Alt + Win + H` | Flash current monitor zones on screen |
 | `Alt + Win + E` | Open interactive on-screen **Edit Zones** overlay |
-| `Alt + Win + N` / `Alt + Win + P` | Cycle next / previous layout preset |
-| `Alt + Win + C` | Center focused window on its monitor |
-| `Alt + Win + U` | Unlatch focused window & restore pre-Latch size |
-| `Alt + Win + S` | Stop forcing / unpin active borderless game |
+| `Alt + Win + C` | Cycle next layout preset |
+| `Alt + Win + Shift + C` | Cycle previous layout preset |
+| `Alt + Win + N` | Center focused window in its zone (or on the monitor if not in a zone) |
+| `Alt + Win + Z` | Undo last snap (window bounds Latch moved) |
+| `Alt + Win + M` | Move focused window to the next monitor (same relative zone when possible) |
+| `Alt + Win + Shift + M` | Move focused window to the previous monitor |
+| `Alt + Win + [` / `]` | Expand / contract focused window across neighboring zones |
+| `Alt + Win + \` | Swap focused window with the neighbor sharing the largest seam |
+| `Alt + Win + Tab` | Cycle focus among windows stacked in the same zone |
+| `Alt + Win + S` | Snap active window to the zone under the cursor |
+| `Alt + Win + 1` … `9` | Send active window to zone 1–9 |
+| `Alt + Win + A` | Apply aspect-aware equal columns for the current monitor |
+| `Alt + Win + B` | Force borderless into zone (pin while open) |
+| `Alt + Win + P` | Toggle continuous borderless pin |
+| `Alt + Win + U` | Unlatch window / stop borderless pin |
 | `Alt + Win + L` | Show / focus the Latch studio window |
+| `Alt + Win + T` | Tile all open windows on the current monitor into the active layout |
+
+---
+
+## CLI
+
+Installed / local `Latch.exe` accepts one-shot commands (no separate CLI binary):
+
+```text
+Latch.exe --list-monitors
+Latch.exe --apply-preset "Two-way horizontal"
+Latch.exe --tile-all
+Latch.exe --cycle
+Latch.exe --help
+```
+
+`--list-monitors` and `--help` exit without opening the UI. Apply / tile / cycle run after Latch services start.
 
 ---
 

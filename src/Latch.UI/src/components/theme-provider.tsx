@@ -376,11 +376,9 @@ export function ThemeProvider({
 
   const [theme, setThemeState] = React.useState<Theme>(() => {
     try {
+      // Appearance is system-only; drop any prior light/dark override.
       localStorage.removeItem(LEGACY_STORAGE_KEY)
-      const storedTheme = localStorage.getItem(storageKey)
-      if (isTheme(storedTheme)) {
-        return storedTheme
-      }
+      localStorage.removeItem(storageKey)
     } catch {
       // Ignore storage errors in restricted contexts.
     }

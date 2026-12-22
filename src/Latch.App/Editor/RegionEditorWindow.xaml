@@ -187,6 +187,7 @@
                             Foreground="#94A3B8"
                             Padding="14,8"
                             Margin="0,0,10,0"
+                            AutomationProperties.Name="Reset layout"
                             Click="OnReset">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="15" Height="15" Margin="0,0,8,0" VerticalAlignment="Center" Stretch="Uniform">
@@ -210,6 +211,7 @@
                             Foreground="#CBD5E1"
                             Padding="14,8"
                             Margin="0,0,10,0"
+                            AutomationProperties.Name="Cancel zone editing"
                             Click="OnCancel">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="15" Height="15" Margin="0,0,8,0" VerticalAlignment="Center" Stretch="Uniform">
@@ -231,6 +233,7 @@
                     <Button x:Name="SaveButton"
                             Style="{StaticResource PrimaryButton}"
                             Padding="14,8"
+                            AutomationProperties.Name="Save layout"
                             Click="OnSaveAndClose">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="15" Height="15" Margin="0,0,8,0" VerticalAlignment="Center" Stretch="Uniform">

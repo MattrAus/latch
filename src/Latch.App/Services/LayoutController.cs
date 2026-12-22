@@ -15,19 +15,36 @@ public sealed class LayoutController(
     HighlightService highlight,
     ConfigService config,
     RecipeStore recipes,
-    WindowsThemeService theme)
+    WindowsThemeService theme,
+    WorkspaceProfileStore? workspaces = null)
 {
     private RegionEditorWindow? _activeEditor;
 
     public LayoutSession Session => session;
 
+    public WorkspaceProfileStore Workspaces => workspaces ?? new WorkspaceProfileStore();
+
     public MonitorInfoDto ResolveMonitor(MonitorInfoDto? preferred = null) =>
         preferred ?? monitors.FromCursor() ?? monitors.GetMonitors().First();
 
-    public RegionLayout CycleAndFlash(MonitorInfoDto? targetMonitor = null)
+    public RegionLayout CycleAndFlash(MonitorInfoDto? targetMonitor = null, int direction = 1)
     {
         var monitor = ResolveMonitor(targetMonitor);
-        var layout = session.CyclePresets(monitor.Key);
+        var layout = session.CyclePresets(monitor.Key, names: null, direction);
+        highlight.FlashLayout(monitor, layout);
+        Persist();
+        return layout;
+    }
+
+    public RegionLayout? ApplyPresetIndexAndFlash(int index, MonitorInfoDto? targetMonitor = null)
+    {
+        var monitor = ResolveMonitor(targetMonitor);
+        var layout = session.ApplyPresetByIndex(monitor.Key, index);
+        if (layout is null)
+        {
+            return null;
+        }
+
         highlight.FlashLayout(monitor, layout);
         Persist();
         return layout;
@@ -165,6 +182,20 @@ public sealed class LayoutController(
         return null;
     }
 
+    public void CloseEditorForDisplayChange()
+    {
+        if (_activeEditor is { IsLoaded: true })
+        {
+            _activeEditor.Close();
+        }
+    }
+
+    public void RefreshAfterDisplayChange()
+    {
+        highlight.DismissAllOverlays();
+        CloseEditorForDisplayChange();
+    }
+
     public void Persist() =>
-        config.SaveFrom(session, recipes, monitors.GetMonitors().Select(m => m.Key));
+        config.SaveFrom(session, recipes, monitors.GetMonitors().Select(m => m.Key), workspaces);
 }

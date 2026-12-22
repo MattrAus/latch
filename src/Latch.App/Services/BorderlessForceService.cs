@@ -64,7 +64,8 @@ public sealed class BorderlessForceService : IDisposable
         var target = WindowSnapper.IsSnappable(fg) && !WindowSnapper.IsLatchMainWindow(fg)
             ? fg
             : fallbackExternalHwnd;
-        return TryForceWindow(target, duration);
+        // Hotkey / tray force matches launch-rule Borderless: pin while the window stays open.
+        return TryForceWindow(target, duration ?? Timeout.InfiniteTimeSpan);
     }
 
     public bool TryForceToRect(IntPtr hwnd, RegionRect target, TimeSpan? duration = null)
@@ -140,6 +141,8 @@ public sealed class BorderlessForceService : IDisposable
             return false;
         }
 
+        _snapper?.RememberPlacementForUndo(hwnd);
+
         if (LooksLikeExclusiveFullscreen(hwnd))
         {
             StatusChanged?.Invoke(
@@ -173,6 +176,8 @@ public sealed class BorderlessForceService : IDisposable
             StatusChanged?.Invoke("Failed to place window (elevation / UIPI?). Run Latch elevated if the game is elevated.");
             return false;
         }
+
+        _snapper?.ApplyLatchedSquareCorners(hwnd);
 
         pin.LastEnforcedUtc = DateTime.UtcNow;
         _pins[hwnd] = pin;
@@ -474,6 +479,7 @@ public sealed class BorderlessForceService : IDisposable
         else
         {
             pin.ConsecutiveFailures = 0;
+            _snapper?.ApplyLatchedSquareCorners(pin.Hwnd);
         }
     }
 

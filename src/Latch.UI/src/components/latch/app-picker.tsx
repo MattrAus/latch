@@ -132,11 +132,7 @@ export function AppPicker({
           }
         }}
       >
-        {/* Compact Selector Trigger + Native Browse Button */}
-        <div
-          ref={setAnchorRowEl}
-          className="flex w-full min-w-0 items-center gap-2"
-        >
+        <div ref={setAnchorRowEl} className="w-full min-w-0">
           <PopoverTrigger
             render={
               <button
@@ -149,7 +145,7 @@ export function AppPicker({
                     : "Choose a running or installed application or game"
                 }
                 className={cn(
-                  "flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-between gap-2.5 overflow-hidden rounded-lg border px-2.5 text-left shadow-2xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "flex h-9 w-full min-w-0 cursor-pointer items-center justify-between gap-2.5 overflow-hidden rounded-lg border px-2.5 text-left shadow-2xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50",
                   hasSelection
                     ? "border-border/85 bg-card/85 hover:border-primary/45 hover:bg-muted/35"
                     : "border-input bg-card/70 text-muted-foreground hover:border-primary/45 hover:bg-muted/35 hover:text-foreground",
@@ -170,15 +166,6 @@ export function AppPicker({
                 <span className="min-w-0 truncate text-[13px] font-semibold text-foreground">
                   {displayAppName}
                 </span>
-                {isRunning ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full bg-primary"
-                    />
-                    Open
-                  </span>
-                ) : null}
                 <span className="min-w-0 shrink truncate font-mono text-[11px] text-muted-foreground">
                   {exeName}
                 </span>
@@ -197,24 +184,19 @@ export function AppPicker({
               </div>
             )}
 
-            <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <div className="flex shrink-0 items-center gap-1.5">
+              {hasSelection && isRunning ? (
+                <span className="inline-flex items-center gap-1 rounded-[4px] border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 rounded-full bg-primary"
+                  />
+                  Open
+                </span>
+              ) : null}
+              <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" />
+            </div>
           </PopoverTrigger>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 shrink-0 px-2.5 text-xs"
-            onClick={() => {
-              setPickerOpen(false)
-              setQuery("")
-              onBrowseExecutable()
-            }}
-            title="Browse for any application or game .exe on disk"
-          >
-            <FolderOpenIcon data-icon="inline-start" />
-            Browse .exe…
-          </Button>
         </div>
 
         {/* Floating Searchable App & Game Dropdown */}
@@ -235,8 +217,8 @@ export function AppPicker({
           }}
           className="w-(--anchor-width) min-w-[290px] max-w-[min(560px,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-lg p-0 shadow-lg"
         >
-          {/* Sticky Search Input */}
-          <div className="flex items-center border-b border-border/75 bg-popover p-2">
+          {/* Sticky search + browse */}
+          <div className="flex items-center gap-1.5 border-b border-border/75 bg-popover p-2">
             <div className="relative flex min-w-0 flex-1 items-center">
               <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
               <input
@@ -300,6 +282,21 @@ export function AppPicker({
                 </button>
               ) : null}
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 shrink-0 px-2.5 text-xs"
+              onClick={() => {
+                setPickerOpen(false)
+                setQuery("")
+                onBrowseExecutable()
+              }}
+              title="Browse for any application or game .exe on disk"
+            >
+              <FolderOpenIcon data-icon="inline-start" />
+              Browse…
+            </Button>
           </div>
 
           {/* Wheel-Scrollable Running + Installed Apps List */}

@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/tooltip"
 import {
   FALLBACK_STATE,
+  normalizeGeneralDto,
   resolvePresetZonesForMonitor,
   sendCommand,
   subscribeHostEvents,
@@ -100,6 +101,12 @@ export function App() {
   } | null>(null)
 
   const isMaximized = Boolean(state.isMaximized)
+  const isWindowActive = state.isWindowActive !== false
+  const micaEnabled = state.micaEnabled !== false
+
+  useEffect(() => {
+    document.documentElement.dataset.mica = micaEnabled ? "true" : "false"
+  }, [micaEnabled])
 
   const clearPresetPreview = useCallback(() => {
     setPreviewTarget((prev) => {
@@ -169,6 +176,9 @@ export function App() {
     updateMode === "none" ? null : `${updateMode}:${updateTargetVersion}`
   const showUpdateBanner =
     updateMode !== "none" && bannerDismissedKey !== activeUpdateKey
+  // Keep bottom/corner resize grips above the update strip (~40px) when the banner is visible.
+  const bottomResizeClearance = showUpdateBanner && !isMaximized ? "bottom-10" : "bottom-0"
+  const rightEdgeBottom = showUpdateBanner && !isMaximized ? "bottom-10" : "bottom-2.5"
 
   const requestUpdateRestart = useCallback((version: string) => {
     setAboutOpen(false)
@@ -182,7 +192,10 @@ export function App() {
           setState({
             ...FALLBACK_STATE,
             ...evt.data,
-            general: { ...FALLBACK_STATE.general, ...evt.data.general },
+            general: normalizeGeneralDto({
+              ...FALLBACK_STATE.general,
+              ...evt.data.general,
+            }),
             updates: { ...FALLBACK_STATE.updates, ...evt.data.updates },
             telemetry: {
               ...FALLBACK_STATE.telemetry,
@@ -220,6 +233,7 @@ export function App() {
           setRestartDialogVersion(evt.version)
           break
         case "exePicked":
+        case "layoutExport":
         case "shortcutCapture":
           break
         default: {
@@ -340,11 +354,15 @@ export function App() {
       }))
       sendCommand({
         type: "updateGeneral",
-        shiftDragSnap: next.shiftDragSnap,
+        dragSnapEnabled: next.dragSnapEnabled ?? true,
+        dragSnapModifiers: next.dragSnapModifiers ?? 0x0004,
         snapOnMaximize: next.snapOnMaximize,
         captionSnapFlyout: next.captionSnapFlyout,
         animateWindowSnap: next.animateWindowSnap,
         winArrowSnap: next.winArrowSnap,
+        preferEmptyZones: next.preferEmptyZones,
+        packOnVacate: next.packOnVacate,
+        softSpatialMemory: next.softSpatialMemory,
         startWithWindows: next.startWithWindows,
         alwaysRunAsAdmin: next.alwaysRunAsAdmin,
         telemetryEnabled:
@@ -356,6 +374,10 @@ export function App() {
     },
     [state.general, state.telemetry.enabled]
   )
+
+  const handleClearSpatialMemory = useCallback(() => {
+    sendCommand({ type: "clearSpatialMemory" })
+  }, [])
 
   const handleSnapWindowToZone = useCallback(
     (hwnd: string, zoneIndex: number) => {
@@ -377,6 +399,7 @@ export function App() {
       sendCommand({
         type: "saveRule",
         originalExeName,
+        enabled: rule.enabled !== false,
         exeName: rule.exeName,
         exePath: rule.exePath ?? null,
         presetName: rule.presetName,
@@ -386,6 +409,10 @@ export function App() {
         snapMode: rule.snapMode,
         flash: rule.flash,
         restoreOnClose: rule.restoreOnClose,
+        trigger: rule.trigger ?? "shown",
+        delayMs: rule.delayMs ?? 0,
+        stealFocus: rule.stealFocus ?? true,
+        excludeExeNames: rule.excludeExeNames ?? [],
       })
     },
     []
@@ -513,6 +540,7 @@ export function App() {
               onRemoveRule={(exeName) =>
                 sendCommand({ type: "removeRule", exeName })
               }
+              workspaceProfiles={state.workspaceProfiles}
             />
           </div>
         )
@@ -541,6 +569,8 @@ export function App() {
               bindings={state.shortcutBindings}
               hotkeyRegistrationIssueCount={state.hotkeyRegistrationIssueCount}
               winArrowSnap={state.general.winArrowSnap}
+              dragSnapEnabled={state.general.dragSnapEnabled}
+              dragSnapModifiers={state.general.dragSnapModifiers}
             />
           </div>
         )
@@ -550,6 +580,10 @@ export function App() {
       }
     }
   }
+
+  const captionTone = isWindowActive
+    ? "text-foreground/75"
+    : "text-foreground/35"
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
@@ -564,7 +598,7 @@ export function App() {
           <div
             aria-hidden="true"
             onPointerDown={handleResizePointerDown("bottom")}
-            className="app-region-no-drag fixed inset-x-2.5 bottom-0 z-50 h-1.5 cursor-ns-resize"
+            className={`app-region-no-drag fixed inset-x-2.5 z-50 h-1 cursor-ns-resize ${bottomResizeClearance}`}
           />
           <div
             aria-hidden="true"
@@ -574,7 +608,7 @@ export function App() {
           <div
             aria-hidden="true"
             onPointerDown={handleResizePointerDown("right")}
-            className="app-region-no-drag fixed top-11 right-0 bottom-2.5 z-50 w-1 cursor-ew-resize"
+            className={`app-region-no-drag fixed top-[4.5rem] right-0 z-50 w-1 cursor-ew-resize ${rightEdgeBottom}`}
           />
           <div
             aria-hidden="true"
@@ -589,44 +623,49 @@ export function App() {
           <div
             aria-hidden="true"
             onPointerDown={handleResizePointerDown("bottomLeft")}
-            className="app-region-no-drag fixed bottom-0 left-0 z-50 size-2.5 cursor-nesw-resize"
+            className={`app-region-no-drag fixed left-0 z-50 size-2.5 cursor-nesw-resize ${bottomResizeClearance}`}
           />
           <div
             aria-hidden="true"
             onPointerDown={handleResizePointerDown("bottomRight")}
-            className="app-region-no-drag fixed right-0 bottom-0 z-50 size-2.5 cursor-nwse-resize"
+            className={`app-region-no-drag fixed right-0 z-50 size-2.5 cursor-nwse-resize ${bottomResizeClearance}`}
           />
         </>
       ) : null}
 
-      {/* Unified Frameless Windows 11 Titlebar: 3-column balanced grid so navigation tabs stay dead-center */}
+      {/* 32px Win11 title bar — icon, title, chrome actions, caption buttons */}
       <header
         onPointerDown={handleTitlebarPointerDown}
         onPointerMove={handleTitlebarPointerMove}
         onPointerUp={clearTitlebarDragOrigin}
         onPointerCancel={clearTitlebarDragOrigin}
         onDoubleClick={handleTitlebarDoubleClick}
-        className="app-region-drag grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-card/80 pr-0 pl-3 backdrop-blur-sm sm:pl-3.5"
+        className="app-region-drag grid h-8 shrink-0 grid-cols-[1fr_auto] items-stretch pr-0 pl-3"
       >
-        {/* Left Cluster: Brand mark + Preferences & Help icon buttons (+ Stop Forcing pill when active) */}
-        <div className="flex min-w-0 items-center gap-1.5 justify-self-start">
+        <div
+          className={`flex min-w-0 items-center gap-1.5 justify-self-start transition-opacity duration-150 ${
+            isWindowActive ? "opacity-100" : "opacity-55"
+          }`}
+        >
           <div className="flex shrink-0 items-center gap-2">
             <div
               aria-hidden="true"
-              className="grid size-6 shrink-0 grid-cols-[1.2fr_1fr] gap-[2px] rounded-[5px] border border-border bg-muted/70 p-1"
+              className="grid size-4 shrink-0 grid-cols-[1.2fr_1fr] gap-[1.5px] rounded-[3px] border border-border bg-muted/70 p-[2px]"
             >
-              <div className="rounded-[1.5px] bg-primary" />
-              <div className="grid grid-rows-2 gap-[2px]">
-                <div className="rounded-[1.5px] bg-foreground/70" />
-                <div className="rounded-[1.5px] bg-foreground/35" />
+              <div className="rounded-[1px] bg-primary" />
+              <div className="grid grid-rows-2 gap-[1.5px]">
+                <div className="rounded-[1px] bg-foreground/70" />
+                <div className="rounded-[1px] bg-foreground/35" />
               </div>
             </div>
-            <span className="text-sm font-semibold tracking-tight">Latch</span>
+            <span className="text-sm font-semibold leading-none tracking-tight">
+              Latch
+            </span>
           </div>
 
           <div
             aria-hidden="true"
-            className="mx-1 h-3.5 w-px shrink-0 bg-border/80"
+            className="mx-1 h-3 w-px shrink-0 bg-border/80"
           />
 
           <div className="app-region-no-drag flex shrink-0 items-center gap-0.5">
@@ -641,7 +680,7 @@ export function App() {
                       clearPresetPreview()
                       setPrefsOpen(true)
                     }}
-                    className="size-7 text-muted-foreground hover:text-foreground"
+                    className="size-6 text-muted-foreground hover:text-foreground"
                   />
                 }
               >
@@ -661,7 +700,7 @@ export function App() {
                       clearPresetPreview()
                       setAboutOpen(true)
                     }}
-                    className="relative size-7 text-muted-foreground hover:text-foreground"
+                    className="relative size-6 text-muted-foreground hover:text-foreground"
                   />
                 }
               >
@@ -669,7 +708,7 @@ export function App() {
                 {updateMode !== "none" ? (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-primary ring-2 ring-card"
+                    className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background"
                   />
                 ) : null}
               </TooltipTrigger>
@@ -700,7 +739,7 @@ export function App() {
                     <Button
                       variant="destructive"
                       size="xs"
-                      className="ml-1 h-7 px-2"
+                      className="ml-1 h-6 px-2"
                       onClick={() => sendCommand({ type: "stopForcing" })}
                     />
                   }
@@ -719,44 +758,23 @@ export function App() {
           </div>
         </div>
 
-        {/* Center Cluster: Segmented navigation tabs truly horizontally centered */}
-        <div className="app-region-no-drag flex items-center justify-self-center">
-          <SegmentedTabs
-            items={navItems}
-            value={activeTab}
-            onValueChange={handleTabChange}
-            layoutGroupId="latch-main-nav"
-            aria-label="Latch sections"
-          />
-        </div>
-
-        {/* Right Cluster: Strictly native-spec Win11 caption controls flush to top-right */}
         <div
           role="group"
           aria-label="Window controls"
-          className="app-region-no-drag flex h-full items-stretch justify-self-end"
+          className={`app-region-no-drag flex h-full items-stretch justify-self-end transition-opacity duration-150 ${
+            isWindowActive ? "opacity-100" : "opacity-55"
+          }`}
         >
           <button
             type="button"
             aria-label="Minimize"
             title="Minimize"
             onClick={() => sendCommand({ type: "windowMinimize" })}
-            className="inline-flex h-full w-11 items-center justify-center text-foreground/75 transition-colors duration-100 hover:bg-foreground/[0.07] hover:text-foreground active:bg-foreground/[0.11] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+            className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
           >
-            <svg
-              aria-hidden="true"
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              fill="none"
-            >
-              <path
-                d="M 0,5 H 10"
-                stroke="currentColor"
-                strokeWidth="1"
-                shapeRendering="crispEdges"
-              />
-            </svg>
+            <span aria-hidden="true" className="font-caption text-[10px] leading-none">
+              {"\uE921"}
+            </span>
           </button>
 
           <button
@@ -764,50 +782,11 @@ export function App() {
             aria-label={isMaximized ? "Restore" : "Maximize"}
             title={isMaximized ? "Restore Down" : "Maximize"}
             onClick={() => sendCommand({ type: "windowToggleMaximize" })}
-            className="inline-flex h-full w-11 items-center justify-center text-foreground/75 transition-colors duration-100 hover:bg-foreground/[0.07] hover:text-foreground active:bg-foreground/[0.11] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+            className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
           >
-            {isMaximized ? (
-              <svg
-                aria-hidden="true"
-                width="10"
-                height="10"
-                viewBox="0 0 10 10"
-                fill="none"
-              >
-                <rect
-                  x="0.5"
-                  y="2.5"
-                  width="7"
-                  height="7"
-                  rx="1"
-                  stroke="currentColor"
-                  strokeWidth="1"
-                />
-                <path
-                  d="M 2.5,2.5 V 1.5 A 1,1 0 0 1 3.5,0.5 H 8.5 A 1,1 0 0 1 9.5,1.5 V 6.5 A 1,1 0 0 1 8.5,7.5 H 7.5"
-                  stroke="currentColor"
-                  strokeWidth="1"
-                />
-              </svg>
-            ) : (
-              <svg
-                aria-hidden="true"
-                width="10"
-                height="10"
-                viewBox="0 0 10 10"
-                fill="none"
-              >
-                <rect
-                  x="0.5"
-                  y="0.5"
-                  width="9"
-                  height="9"
-                  rx="1"
-                  stroke="currentColor"
-                  strokeWidth="1"
-                />
-              </svg>
-            )}
+            <span aria-hidden="true" className="font-caption text-[10px] leading-none">
+              {isMaximized ? "\uE923" : "\uE922"}
+            </span>
           </button>
 
           <button
@@ -815,33 +794,35 @@ export function App() {
             aria-label="Close"
             title="Close"
             onClick={() => sendCommand({ type: "windowClose" })}
-            className="inline-flex h-full w-11 items-center justify-center text-foreground/75 transition-colors duration-100 hover:bg-[#e81123] hover:text-white active:bg-[#c42b1c] active:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+            className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-[#c42b1c] hover:text-white active:bg-[#b22222] active:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
           >
-            <svg
-              aria-hidden="true"
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              fill="none"
-            >
-              <path
-                d="M 0.5,0.5 L 9.5,9.5 M 9.5,0.5 L 0.5,9.5"
-                stroke="currentColor"
-                strokeWidth="1.1"
-                strokeLinecap="round"
-              />
-            </svg>
+            <span aria-hidden="true" className="font-caption text-[10px] leading-none">
+              {"\uE8BB"}
+            </span>
           </button>
         </div>
       </header>
 
-      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* Top NavigationView row (≤5 sections) */}
+      <nav className="app-region-no-drag flex h-10 shrink-0 items-center px-3">
+        <SegmentedTabs
+          items={navItems}
+          value={activeTab}
+          onValueChange={handleTabChange}
+          layoutGroupId="latch-main-nav"
+          aria-label="Latch sections"
+          className="border-0 bg-transparent p-0"
+        />
+      </nav>
+
+      <main className="layer-fill flex min-h-0 flex-1 flex-col overflow-hidden">
         {renderMainView()}
       </main>
 
       {showUpdateBanner ? (
         <UpdateBanner
           updates={state.updates}
+          isMaximized={isMaximized}
           onInstallUpdate={() => sendCommand({ type: "applyPendingUpdate" })}
           onRequestRestart={requestUpdateRestart}
           onOpenDetails={() => {
@@ -896,7 +877,9 @@ export function App() {
         configPath={state.configPath}
         isElevated={state.isElevated}
         onUpdateGeneral={handleUpdateGeneral}
+        onClearSpatialMemory={handleClearSpatialMemory}
         onOpenConfigFolder={() => sendCommand({ type: "openConfigFolder" })}
+        onOpenLogsFolder={() => sendCommand({ type: "openLogsFolder" })}
       />
 
       <AboutDialog
@@ -928,6 +911,7 @@ export function App() {
             checkOnStartup,
           })
         }}
+        onOpenLogsFolder={() => sendCommand({ type: "openLogsFolder" })}
       />
 
       <ReleaseNotesDialog

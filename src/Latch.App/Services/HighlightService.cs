@@ -31,6 +31,7 @@ public sealed class HighlightService : IDisposable
     private Action? _dragSampleCallback;
     private string? _lastHoverKey;
     private string _lastHoverSpanKey = string.Empty;
+    private string _lastHoverPlacementKey = string.Empty;
     private string? _previewMonitorKey;
     private string? _previewLayoutName;
     private volatile bool _disposed;
@@ -217,7 +218,8 @@ public sealed class HighlightService : IDisposable
     {
         PostOverlayAction(() =>
         {
-            if (_previewWindow is { IsVisible: true }
+            // Use IsInteractivelyVisible — animated dismiss leaves IsVisible true at opacity 0.
+            if (_previewWindow is { IsInteractivelyVisible: true }
                 && string.Equals(_previewMonitorKey, monitor.Key, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(_previewLayoutName, layout.Name, StringComparison.OrdinalIgnoreCase))
             {
@@ -276,9 +278,10 @@ public sealed class HighlightService : IDisposable
     public void ShowDragHover(
         MonitorInfoDto monitor,
         RegionLayout layout,
-        IReadOnlyList<int> hoveredZoneIndices)
+        IReadOnlyList<int> hoveredZoneIndices,
+        RegionRect? placementPreviewPhysical = null)
     {
-        PostOverlayAction(() => ShowDragHoverCore(monitor, layout, hoveredZoneIndices));
+        PostOverlayAction(() => ShowDragHoverCore(monitor, layout, hoveredZoneIndices, placementPreviewPhysical));
     }
 
     public void CompleteDragSnap(int landedZoneIndex)
@@ -290,6 +293,23 @@ public sealed class HighlightService : IDisposable
     public void HideDragHover()
     {
         PostOverlayAction(HideDragHoverCore);
+    }
+
+    /// <summary>
+    /// Hides every overlay so a later flash cannot reuse stale monitor bounds after hot-plug or DPI change.
+    /// </summary>
+    public void DismissAllOverlays()
+    {
+        PostOverlayAction(() =>
+        {
+            UnhookDragLocationCore();
+            HideDragHoverCore();
+            ClearPresetPreviewCore(animate: false);
+            foreach (var window in _windows)
+            {
+                window.HideOverlay(animate: false);
+            }
+        }, DispatcherPriority.Send);
     }
 
     private void OnDragLocationWinEvent(
@@ -334,7 +354,7 @@ public sealed class HighlightService : IDisposable
             monitor.Key,
             monitor.WorkArea,
             layout,
-            $"Shift + Drag · {layout.Name ?? "Layout"}",
+            $"{DragHoverCaption(layout)}",
             _config.General.ZoneGapPx,
             OverlayVisualMode.DragHover);
     }
@@ -342,7 +362,8 @@ public sealed class HighlightService : IDisposable
     private void ShowDragHoverCore(
         MonitorInfoDto monitor,
         RegionLayout layout,
-        IReadOnlyList<int> hoveredZoneIndices)
+        IReadOnlyList<int> hoveredZoneIndices,
+        RegionRect? placementPreviewPhysical = null)
     {
         if (_previewMonitorKey is not null)
         {
@@ -355,9 +376,13 @@ public sealed class HighlightService : IDisposable
             1 => hoveredZoneIndices[0].ToString(),
             _ => string.Join(",", hoveredZoneIndices),
         };
-        if (_hoverWindow is { IsVisible: true }
+        var placementKey = placementPreviewPhysical is { } p
+            ? $"{p.X:0},{p.Y:0},{p.Width:0},{p.Height:0}"
+            : string.Empty;
+        if (_hoverWindow is { IsInteractivelyVisible: true }
             && _lastHoverKey == monitor.Key
-            && _lastHoverSpanKey == spanKey)
+            && _lastHoverSpanKey == spanKey
+            && _lastHoverPlacementKey == placementKey)
         {
             return;
         }
@@ -370,24 +395,36 @@ public sealed class HighlightService : IDisposable
 
         _lastHoverKey = monitor.Key;
         _lastHoverSpanKey = spanKey;
+        _lastHoverPlacementKey = placementKey;
         var primary = hoveredZoneIndices.Count > 0 ? hoveredZoneIndices[0] : -1;
         _hoverWindow.ShowLayout(
             monitor.Key,
             monitor.WorkArea,
             layout,
-            $"Shift + Drag · {layout.Name ?? "Layout"}",
+            DragHoverCaption(layout),
             duration: null,
             highlightedZoneIndex: primary,
             highlightedZoneIndices: hoveredZoneIndices,
             gapPx: _config.General.ZoneGapPx,
             animate: false,
-            mode: OverlayVisualMode.DragHover);
+            mode: OverlayVisualMode.DragHover,
+            placementPreviewPhysical: placementPreviewPhysical);
+    }
+
+    private string DragHoverCaption(RegionLayout layout)
+    {
+        var binding = new Latch.Core.Config.DragSnapBinding(
+            _config.General.DragSnapEnabled,
+            _config.General.DragSnapModifiers);
+        var prefix = Latch.Core.Config.DragSnapModes.OverlayPrefix(binding);
+        return $"{prefix} · {layout.Name ?? "Layout"}";
     }
 
     private void HideDragHoverCore()
     {
         _lastHoverKey = null;
         _lastHoverSpanKey = string.Empty;
+        _lastHoverPlacementKey = string.Empty;
         _hoverWindow?.HideOverlay(animate: false);
     }
 

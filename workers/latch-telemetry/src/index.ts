@@ -4,6 +4,7 @@ interface EdgeRateLimiter {
 
 export interface ExtraEnv {
   STATS_BEARER_TOKEN?: string
+  INGEST_TOKEN?: string
   INGEST_LIMITER?: EdgeRateLimiter
   STATS_LIMITER?: EdgeRateLimiter
 }
@@ -13,7 +14,8 @@ type AppEnv = Env & ExtraEnv
 type TelemetryEventType = "install" | "update" | "heartbeat"
 
 interface SettingsSnapshot {
-  shiftDragSnap: boolean
+  dragSnapEnabled: boolean
+  dragSnapModifiers: number
   snapOnMaximize: boolean
   captionSnapFlyout: boolean
   animateWindowSnap: boolean
@@ -113,10 +115,14 @@ async function verifyBearerTokenConstantTime(
   authHeader: string,
   expectedToken: string
 ): Promise<boolean> {
+  return verifySecretConstantTime(authHeader, `Bearer ${expectedToken}`)
+}
+
+async function verifySecretConstantTime(presented: string, expected: string): Promise<boolean> {
   const enc = new TextEncoder()
   const [actualDigest, expectedDigest] = await Promise.all([
-    crypto.subtle.digest("SHA-256", enc.encode(authHeader)),
-    crypto.subtle.digest("SHA-256", enc.encode(`Bearer ${expectedToken}`)),
+    crypto.subtle.digest("SHA-256", enc.encode(presented)),
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
   ])
   return crypto.subtle.timingSafeEqual(actualDigest, expectedDigest)
 }
@@ -197,7 +203,13 @@ function parsePayload(raw: unknown): TelemetryPayload | null {
     monitorCount: clampInt(obj.monitorCount, 1, 32, 1),
     primaryAspect,
     settings: {
-      shiftDragSnap: typeof s.shiftDragSnap === "boolean" ? s.shiftDragSnap : true,
+      dragSnapEnabled:
+        typeof s.dragSnapEnabled === "boolean"
+          ? s.dragSnapEnabled
+          : typeof s.shiftDragSnap === "boolean"
+            ? s.shiftDragSnap
+            : true,
+      dragSnapModifiers: clampInt(s.dragSnapModifiers, 0, 0x000f, 0x0004),
       snapOnMaximize: typeof s.snapOnMaximize === "boolean" ? s.snapOnMaximize : true,
       captionSnapFlyout:
         typeof s.captionSnapFlyout === "boolean" ? s.captionSnapFlyout : true,
@@ -224,11 +236,24 @@ const MAX_TRACKED_CLIENTS = 4096
 const MAX_REQUESTS_PER_MINUTE = 6
 const MAX_DISTINCT_INSTALLS_PER_HOUR = 3
 const clientBuckets = new Map<string, ClientWindowEntry>()
+let isolateRatePepper: string | null = null
+
+function rateLimitPepper(env: AppEnv): string {
+  if (env.STATS_BEARER_TOKEN) {
+    return env.STATS_BEARER_TOKEN
+  }
+  if (!isolateRatePepper) {
+    const bytes = new Uint8Array(32)
+    crypto.getRandomValues(bytes)
+    isolateRatePepper = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")
+  }
+  return isolateRatePepper
+}
 
 async function deriveEphemeralClientHash(request: Request, env: AppEnv): Promise<string> {
   const ip = request.headers.get("cf-connecting-ip") ?? "local"
   const utcDay = new Date().toISOString().slice(0, 10)
-  const pepper = env.STATS_BEARER_TOKEN ?? "latch-ephemeral"
+  const pepper = rateLimitPepper(env)
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(`${utcDay}:${pepper}:${ip}`)
@@ -310,6 +335,15 @@ async function handleIngest(request: Request, env: AppEnv): Promise<Response> {
     return jsonResponse({ error: headerCheck.error }, headerCheck.status)
   }
 
+  if (!env.INGEST_TOKEN) {
+    return jsonResponse({ error: "ingest_token_not_configured" }, 503)
+  }
+
+  const presented = request.headers.get("x-latch-ingest-token") ?? ""
+  if (!(await verifySecretConstantTime(presented, env.INGEST_TOKEN))) {
+    return jsonResponse({ error: "unauthorized" }, 401)
+  }
+
   const clientHash = await deriveEphemeralClientHash(request, env)
   if (env.INGEST_LIMITER) {
     const edgeDecision = await env.INGEST_LIMITER.limit({ key: clientHash })
@@ -385,7 +419,7 @@ async function handleIngest(request: Request, env: AppEnv): Promise<Response> {
       toBoolInt(payload.isElevated),
       payload.monitorCount,
       payload.primaryAspect,
-      toBoolInt(s.shiftDragSnap, true),
+      toBoolInt(s.dragSnapEnabled, true),
       toBoolInt(s.snapOnMaximize, true),
       toBoolInt(s.captionSnapFlyout, true),
       toBoolInt(s.animateWindowSnap, true),

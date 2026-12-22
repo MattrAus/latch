@@ -61,6 +61,7 @@ public sealed class RecipeStore
             {
                 _rules[i] = new AppLayoutRule
                 {
+                    Enabled = r.Enabled,
                     ExeName = r.ExeName,
                     ExePath = r.ExePath,
                     PresetName = newPresetName,
@@ -70,6 +71,10 @@ public sealed class RecipeStore
                     RestoreOnClose = r.RestoreOnClose,
                     SnapMode = r.SnapMode,
                     ForceSeconds = r.ForceSeconds,
+                    Trigger = r.Trigger,
+                    DelayMs = r.DelayMs,
+                    StealFocus = r.StealFocus,
+                    ExcludeExeNames = r.ExcludeExeNames,
                 };
             }
         }

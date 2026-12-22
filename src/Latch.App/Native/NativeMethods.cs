@@ -46,8 +46,11 @@ internal static class NativeMethods
     public const int WS_EX_TOPMOST = 0x00000008;
     public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
+    public const int WS_EX_LAYERED = 0x00080000;
     public const int WS_EX_APPWINDOW = 0x00040000;
     public const int WS_EX_NOACTIVATE = 0x08000000;
+
+    public const uint LWA_ALPHA = 0x2;
 
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOMOVE = 0x0002;
@@ -77,11 +80,15 @@ internal static class NativeMethods
     public const int WM_SYSCOLORCHANGE = 0x0015;
     public const int WM_DISPLAYCHANGE = 0x007E;
     public const int WM_SETTINGCHANGE = 0x001A;
+    public const int WM_DPICHANGED = 0x02E0;
+    public const int SPI_SETWORKAREA = 0x002F;
     public const int WM_THEMECHANGED = 0x031A;
     public const int WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
 
     public const int HTCAPTION = 2;
     public const int HTCLIENT = 1;
+    /// <summary>Maximize / restore caption button (same value as HTZOOM).</summary>
+    public const int HTMAXBUTTON = 9;
     public const int HTLEFT = 10;
     public const int HTRIGHT = 11;
     public const int HTTOP = 12;
@@ -111,6 +118,8 @@ internal static class NativeMethods
     public const uint KEYEVENTF_KEYUP = 0x0002;
 
     public const int WH_KEYBOARD_LL = 13;
+    public const int WH_MOUSE_LL = 14;
+    public const int WM_MOUSEWHEEL = 0x020A;
     public const int WM_KEYUP = 0x0101;
     public const int WM_SYSKEYUP = 0x0105;
     public const int LLKHF_INJECTED = 0x10;
@@ -128,7 +137,17 @@ internal static class NativeMethods
     public const int DWMWA_CAPTION_BUTTON_BOUNDS = 37;
     public const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
 
+    /// <summary>DWM_SYSTEMBACKDROP_TYPE values for DWMWA_SYSTEMBACKDROP_TYPE.</summary>
+    public const int DWMSBT_AUTO = 0;
+    public const int DWMSBT_NONE = 1;
+    public const int DWMSBT_MAINWINDOW = 2; // Mica
+    public const int DWMSBT_TRANSIENTWINDOW = 3; // Acrylic
+    public const int DWMSBT_TABBEDWINDOW = 4; // Mica Alt
+
+    public const int DWMWCP_DEFAULT = 0;
+    public const int DWMWCP_DONOTROUND = 1;
     public const int DWMWCP_ROUND = 2;
+    public const int DWMWCP_ROUNDSMALL = 3;
 
     public const int SM_CYCAPTION = 4;
     public const int SM_CXBORDER = 5;
@@ -296,6 +315,23 @@ internal static class NativeMethods
 
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
+
+    public const uint SMTO_ABORTIFHUNG = 0x0002;
+    public const uint SMTO_NORMAL = 0x0000;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd,
+        int Msg,
+        IntPtr wParam,
+        IntPtr lParam,
+        uint fuFlags,
+        uint uTimeout,
+        out IntPtr lpdwResult);
+
+    /// <summary>Packs screen X/Y into an LPARAM for WM_NCHITTEST (absolute screen coords).</summary>
+    public static IntPtr MakeScreenLParam(int x, int y) =>
+        unchecked((IntPtr)(nint)(((nuint)(ushort)y << 16) | (ushort)x));
 
     // Window-class icon indices (SetClassLongPtr). Keep in sync with WinUser.h.
     public const int GCLP_HICON = -14;
@@ -468,11 +504,23 @@ internal static class NativeMethods
 
     public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
+    public delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct KBDLLHOOKSTRUCT
     {
         public uint vkCode;
         public uint scanCode;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData;
         public uint flags;
         public uint time;
         public IntPtr dwExtraInfo;
@@ -484,6 +532,25 @@ internal static class NativeMethods
         LowLevelKeyboardProc lpfn,
         IntPtr hMod,
         uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SetWindowsHookEx(
+        int idHook,
+        LowLevelMouseProc lpfn,
+        IntPtr hMod,
+        uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetLayeredWindowAttributes(
+        IntPtr hwnd,
+        out uint pcrKey,
+        out byte pbAlpha,
+        out uint pdwFlags);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

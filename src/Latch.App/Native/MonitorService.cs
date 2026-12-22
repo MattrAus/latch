@@ -58,8 +58,7 @@ public sealed class MonitorService
             return monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors.FirstOrDefault();
         }
 
-        var hMon = NativeMethods.MonitorFromPoint(pt, NativeMethods.MONITOR_DEFAULTTONEAREST);
-        return FromHandle(hMon);
+        return FromPoint(pt.X, pt.Y);
     }
 
     public MonitorInfoDto? FromPoint(int x, int y)
@@ -72,6 +71,11 @@ public sealed class MonitorService
 
     public MonitorInfoDto? FromKey(string key) =>
         GetMonitors().FirstOrDefault(m => string.Equals(m.Key, key, StringComparison.OrdinalIgnoreCase));
+
+    public IReadOnlyList<MonitorSnapshot> Snapshot() =>
+        GetMonitors()
+            .Select(m => new MonitorSnapshot(m.Key, m.Bounds, m.WorkArea, m.IsPrimary))
+            .ToArray();
 
     private static IReadOnlyList<MonitorInfoDto> Enumerate()
     {

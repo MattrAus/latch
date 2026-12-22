@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows.Threading;
 using Latch.App.Native;
 using Latch.Core.Layout;
@@ -19,6 +20,7 @@ public sealed class RecipeEngine
     private readonly ConfigService _config;
     private readonly Dictionary<IntPtr, LayoutSnapshot> _restore = [];
     private readonly HashSet<IntPtr> _launchRetryScheduled = [];
+    private DragSnapService? _dragSnap;
 
     public RecipeEngine(
         RecipeStore store,
@@ -38,6 +40,8 @@ public sealed class RecipeEngine
         _config = config;
     }
 
+    public void AttachDragSnap(DragSnapService dragSnap) => _dragSnap = dragSnap;
+
     public event Action<string>? StatusChanged;
 
     public void Handle(WindowLifecycleEvent evt)
@@ -45,7 +49,13 @@ public sealed class RecipeEngine
         switch (evt.Kind)
         {
             case WindowLifecycleKind.Shown:
-                OnShown(evt.Hwnd);
+                OnTrigger(evt.Hwnd, AppRuleTrigger.Shown, scheduleRetry: true);
+                break;
+            case WindowLifecycleKind.Foreground:
+                OnTrigger(evt.Hwnd, AppRuleTrigger.Focus, scheduleRetry: false);
+                break;
+            case WindowLifecycleKind.Restored:
+                OnTrigger(evt.Hwnd, AppRuleTrigger.Restore, scheduleRetry: false);
                 break;
         // Only Destroyed unpins; transient Hide/Cloaked events during resolution or Alt+Tab transitions
         // should NOT drop a "Pin while open" hold on a running game!
@@ -58,16 +68,39 @@ public sealed class RecipeEngine
                 OnGone(evt.Hwnd);
                 break;
             case WindowLifecycleKind.Maximized:
-                _snapper.TrySnapMaximizedWindow(evt.Hwnd);
+                // Click-maximize still zone-snaps; drag-to-top Aero maximize must not.
+                if (_dragSnap?.ShouldSuppressMaximizeZoneSnap(evt.Hwnd) != true)
+                {
+                    _snapper.TrySnapMaximizedWindow(evt.Hwnd);
+                }
+
                 break;
+            case WindowLifecycleKind.MoveSizeStart:
+            case WindowLifecycleKind.MoveSizeEnd:
+                break;
+            default:
+            {
+                // Future lifecycle kinds should be handled explicitly.
+                break;
+            }
         }
     }
 
-    private void OnShown(IntPtr hwnd)
+    private void OnTrigger(IntPtr hwnd, AppRuleTrigger trigger, bool scheduleRetry)
     {
         var exe = ProcessPathResolver.TryGetExeName(hwnd);
+        if (IsGloballyExcluded(exe))
+        {
+            return;
+        }
+
         var rule = _store.FindByExe(exe);
-        if (rule is null)
+        if (rule is null || !rule.Enabled || rule.Trigger != trigger)
+        {
+            return;
+        }
+
+        if (IsRuleExcluded(rule, exe))
         {
             return;
         }
@@ -78,7 +111,60 @@ public sealed class RecipeEngine
             return;
         }
 
-        ApplyRule(hwnd, rule, monitor, flash: true, scheduleRetry: true);
+        if (rule.DelayMs > 0)
+        {
+            ScheduleDelayedApply(hwnd, rule, monitor, scheduleRetry);
+            return;
+        }
+
+        ApplyRule(hwnd, rule, monitor, flash: true, scheduleRetry: scheduleRetry);
+    }
+
+    private bool IsGloballyExcluded(string? exe)
+    {
+        if (string.IsNullOrWhiteSpace(exe))
+        {
+            return false;
+        }
+
+        var global = _config.LoadOrCreateDefault().RuleExcludeExeNames;
+        return global.Any(e => string.Equals(Path.GetFileName(e), Path.GetFileName(exe), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsRuleExcluded(AppLayoutRule rule, string? exe)
+    {
+        if (string.IsNullOrWhiteSpace(exe) || rule.ExcludeExeNames.Count == 0)
+        {
+            return false;
+        }
+
+        var file = Path.GetFileName(exe);
+        return rule.ExcludeExeNames.Any(e =>
+            string.Equals(Path.GetFileName(e), file, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void ScheduleDelayedApply(IntPtr hwnd, AppLayoutRule rule, MonitorInfoDto monitor, bool scheduleRetry)
+    {
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            ApplyRule(hwnd, rule, monitor, flash: true, scheduleRetry: scheduleRetry);
+            return;
+        }
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(rule.DelayMs) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (!NativeMethods.IsWindow(hwnd) || !WindowSnapper.IsSnappable(hwnd))
+            {
+                return;
+            }
+
+            ApplyRule(hwnd, rule, monitor, flash: true, scheduleRetry: scheduleRetry);
+        };
+        timer.Start();
     }
 
     private void ApplyRule(
@@ -88,6 +174,11 @@ public sealed class RecipeEngine
         bool flash,
         bool scheduleRetry)
     {
+        if (!_config.PrivilegedActionsTrusted)
+        {
+            return;
+        }
+
         var changesLayout = !string.IsNullOrWhiteSpace(rule.PresetName);
         if (changesLayout && rule.RestoreOnClose && !_restore.ContainsKey(hwnd))
         {
@@ -100,6 +191,8 @@ public sealed class RecipeEngine
                 ? _layouts.ApplyPreset(monitor.Key, rule.PresetName)
                 : _layouts.GetActive(monitor.Key, monitor.WorkArea);
 
+            var targetZoneIndex = rule.TargetZoneIndex;
+
             if (flash && rule.Flash)
             {
                 _highlight.FlashLayout(monitor, applied);
@@ -110,13 +203,13 @@ public sealed class RecipeEngine
                 case AppSnapMode.ForceBorderless:
                 {
                     var duration = ResolveForceDuration(rule);
-                    _borderless.TryForceWindow(hwnd, duration, rule.TargetZoneIndex, monitor);
+                    _borderless.TryForceWindow(hwnd, duration, targetZoneIndex, monitor);
                     break;
                 }
                 case AppSnapMode.Soft:
                 {
                     // Soft when possible; Force Borderless for Shipping / borderless games that ignore SetWindowPos.
-                    if (rule.TargetZoneIndex is int idx)
+                    if (targetZoneIndex is int idx)
                     {
                         _snapper.TrySnapOrForceToZoneIndex(
                             hwnd,
@@ -146,6 +239,13 @@ public sealed class RecipeEngine
                 }
                 case AppSnapMode.None:
                     break;
+                default:
+                    break;
+            }
+
+            if (rule.StealFocus && NativeMethods.IsWindow(hwnd))
+            {
+                NativeMethods.SetForegroundWindow(hwnd);
             }
 
             var exe = ProcessPathResolver.TryGetExeName(hwnd) ?? rule.ExeName;
@@ -169,7 +269,7 @@ public sealed class RecipeEngine
     /// </summary>
     public void ApplyRuleToRunningWindows(AppLayoutRule rule)
     {
-        if (string.IsNullOrWhiteSpace(rule.ExeName))
+        if (!rule.Enabled || string.IsNullOrWhiteSpace(rule.ExeName))
         {
             return;
         }

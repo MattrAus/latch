@@ -6,7 +6,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-27
+
+### Fixed
+- **Display hot-plug and DPI** — Latch refreshes monitor bounds, layouts, and overlays after `WM_DISPLAYCHANGE`, DPI, or work-area changes so snap and flyouts do not keep stale geometry.
+- **Uninstall cache** — Velopack uninstall removes `%LocalAppData%\Latch\WebView2` and keeps `%AppData%\Latch`. Auto-update never deletes `config.json`. Run `Latch.exe --purge-user-data` for a full settings reset.
+- **Damaged settings** — a corrupt `config.json` is copied aside, then Latch restores `config.json.bak` or defaults instead of silently starting blank.
+- **Sleep and unlock** — monitors are refreshed and shortcuts re-registered after resume or session unlock.
+- **Crash notes** — unexpected errors are written to `%AppData%\Latch\logs\latch.log`. Preferences and About can open that folder.
+
+### Notes
+- Marvel Rivals live snap was **not run**: leftover launcher/config folders exist, but no game executable was found on this machine. Use Borderless Windowed; exclusive fullscreen is unsupported.
+- Installers remain **unsigned**. Uninstall keeps `%AppData%\Latch`.
+
+### Added
+- **Win+Arrow across displays** — at the outer zone, the arrow continues onto the adjacent monitor (same edge overlap as Windows display arrangement).
+- **Workspace stage** — all displays are shown together, arranged from their desktop origins.
+
+### Security
+- **Telemetry** — welcome sharing and Run as Administrator start off. The client only posts to the built-in telemetry URL or real loopback, and sends `X-Latch-Ingest-Token` when the pack was built with `LATCH_TELEMETRY_INGEST_TOKEN`.
+- **Telemetry worker** — `POST /v1/event` fails closed until `INGEST_TOKEN` is set. The rate-limit pepper is no longer a source literal.
+- **Elevated rules** — an elevated Latch seals rules, shortcuts, and the admin flag. If that file changes outside this process, rules and custom shortcuts stay paused until you save them from the elevated window.
+- **Startup updates** — a staged update no longer contacts GitHub for release notes when "Check for updates on startup" is off. Notes already stored with the package are still shown.
+
 ### Changed
+- **Edit Launch Rule dialog** — Placement mode cards, collapsed layout picker, restore under layout, and When it applies behind progressive disclosure (trigger cards, then wait, flash / bring forward).
+- **App picker** — Open chip aligns right; Browse lives beside search in the dropdown.
+- **Borderless rules** — Always pin while the app is open (timed 15s/30s hold options removed from the dialog).
+- **Maximize zone picker** — Renamed from Caption snap flyout; stays topmost and turns off Windows snap layouts on maximize hover while enabled so the shell UI no longer covers Latch.
+- **Maximize into zone** — Full-screen bypass is now **Alt** (not Shift), so it no longer fights the default Shift+Drag snap chord. Drag-to-top Aero maximize no longer also zone-snaps when drag-to-snap is on.
+- **Preferences** — Grouped into Dragging / Maximize / Keyboard / Zones; clearer maximize and zone labels.
+- **Workspaces** — Moved off Rules onto the Layouts toolbar menu (save dialog + restore/delete; no `window.prompt`).
+- **Force borderless hotkey / tray** — Pins while open (matches Borderless rules), not a 15s hold.
+
+### Removed
+- **Gaming session** one-shot compose button (layout + game pin + Discord side).
+- **Game pocket 16:9** — Built-in aspect-locked pocket preset, dock/pocket zone roles, and related editor/UI. Legacy saved pockets migrate to Ultra-wide three-way on load.
+
+## [0.1.2] - 2026-11-27
+
+### Added
+- **Fit-aware drag preview** — Zone hover shows a silhouette of the window Latch will place (full zone fill vs centered fixed size).
+- **Snap undo** — `Alt + Win + Z` undoes the last Latch placement (rebindable in Shortcuts).
+- **Empty-zone gravity** — Prefer unoccupied zones when dragging or using Win+Arrow; optional pack-on-vacate (off by default).
+- **Soft spatial memory** — Remembers last snapped zone per app/monitor as a drag / Win+Arrow hint (never auto-places); clearable in Preferences.
+- **Layout share** — Export/import `latch-layout/v1` JSON from the preset gallery; best-effort FancyZones template import.
+- **Bind + Drag** — Editable modifier chord for drag snap (Disabled / plain Drag / Bind+Drag) in Preferences.
+- **Caption snap flyout** — Latch-owned maximize-button zone picker for other windows (no Explorer hook).
+- **Default layout** — Per-monitor Default preset restored on startup instead of silent Auto columns.
+
+### Changed
+- **Fixed-size soft snap** — Size is probed in place, then a single animation to fill or center (no corner-jump then recenter).
+- **Square corners when zone-filling**; centered / constrained placements keep the app’s default corners.
+- **Rules list** — Soft/Force/Layout mode chips dropped for an enable toggle plus compact meta chips.
 - **Publisher identity** — Assembly and Velopack packages identify **MattrAus**; About shows publisher and copyright.
 - **Public updates** — In-app updates use public GitHub Releases with no user-facing GitHub PAT. Legacy DPAPI token files are removed on startup.
 - **MIT license & privacy doc** — Root `LICENSE` and [`docs/PRIVACY.md`](docs/PRIVACY.md).
