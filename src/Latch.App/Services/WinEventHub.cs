@@ -12,6 +12,7 @@ public enum WindowLifecycleKind
     Foreground,
     MoveSizeStart,
     MoveSizeEnd,
+    Restored,
 }
 
 public sealed record WindowLifecycleEvent(WindowLifecycleKind Kind, IntPtr Hwnd);
@@ -66,6 +67,7 @@ public sealed class WinEventHub : IDisposable
         AddHook(NativeMethods.EVENT_OBJECT_STATECHANGE, NativeMethods.EVENT_OBJECT_STATECHANGE);
         AddHook(NativeMethods.EVENT_SYSTEM_FOREGROUND, NativeMethods.EVENT_SYSTEM_FOREGROUND);
         AddHook(NativeMethods.EVENT_SYSTEM_MOVESIZESTART, NativeMethods.EVENT_SYSTEM_MOVESIZEEND);
+        AddHook(NativeMethods.EVENT_SYSTEM_MINIMIZEEND, NativeMethods.EVENT_SYSTEM_MINIMIZEEND);
         AddHook(NativeMethods.EVENT_OBJECT_CLOAKED, NativeMethods.EVENT_OBJECT_UNCLOAKED);
     }
 
@@ -178,6 +180,14 @@ public sealed class WinEventHub : IDisposable
 
             case NativeMethods.EVENT_SYSTEM_MOVESIZEEND:
                 Raise(WindowLifecycleKind.MoveSizeEnd, hwnd);
+                break;
+
+            case NativeMethods.EVENT_SYSTEM_MINIMIZEEND:
+                if (WindowSnapper.IsSnappable(hwnd))
+                {
+                    Raise(WindowLifecycleKind.Restored, hwnd);
+                }
+
                 break;
         }
     }

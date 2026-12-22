@@ -58,8 +58,7 @@ public sealed class MonitorService
             return monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors.FirstOrDefault();
         }
 
-        var hMon = NativeMethods.MonitorFromPoint(pt, NativeMethods.MONITOR_DEFAULTTONEAREST);
-        return FromHandle(hMon);
+        return FromPoint(pt.X, pt.Y);
     }
 
     public MonitorInfoDto? FromPoint(int x, int y)

@@ -25,6 +25,25 @@ export function formatUpdateBytes(bytes: number | null | undefined): string | nu
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
+export function formatDownloadTransfer(
+  progressPercent: number,
+  totalBytes: number | null | undefined
+): string | null {
+  const clamped = Math.max(0, Math.min(100, progressPercent))
+  if (clamped >= 100) {
+    return "Staging…"
+  }
+  if (totalBytes == null || !Number.isFinite(totalBytes) || totalBytes <= 0) {
+    return null
+  }
+  const transferred = (clamped / 100) * totalBytes
+  if (totalBytes >= 1024 * 1024) {
+    const mb = 1024 * 1024
+    return `${(transferred / mb).toFixed(1)} / ${(totalBytes / mb).toFixed(1)} MB`
+  }
+  return `${Math.round(transferred / 1024)} / ${Math.max(1, Math.round(totalBytes / 1024))} KB`
+}
+
 export type UpdateBannerState = "none" | "available" | "downloading" | "ready"
 
 export function resolveUpdateBannerState(updates: UpdatesDto): UpdateBannerState {
@@ -42,6 +61,7 @@ export function resolveUpdateBannerState(updates: UpdatesDto): UpdateBannerState
 
 interface UpdateBannerProps {
   updates: UpdatesDto
+  isMaximized?: boolean
   onInstallUpdate: () => void
   onRequestRestart: (version: string) => void
   onOpenDetails: () => void
@@ -50,6 +70,7 @@ interface UpdateBannerProps {
 
 export function UpdateBanner({
   updates,
+  isMaximized = false,
   onInstallUpdate,
   onRequestRestart,
   onOpenDetails,
@@ -64,12 +85,31 @@ export function UpdateBanner({
     updates.readyToRestartVersion ?? updates.pendingVersion ?? ""
   const sizeLabel = formatUpdateBytes(updates.pendingSizeBytes)
   const progress = Math.max(0, Math.min(100, updates.downloadProgress ?? 0))
+  const transferLabel = formatDownloadTransfer(
+    progress,
+    updates.pendingSizeBytes
+  )
+
+  const versionBadge = version ? (
+    <button
+      type="button"
+      onClick={onOpenDetails}
+      title={`View Latch v${version} release notes`}
+      aria-label={`View Latch v${version} release notes`}
+      className="cursor-pointer rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[11px] font-semibold text-primary transition-colors hover:border-primary/60 hover:bg-primary/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      v{version}
+    </button>
+  ) : null
 
   return (
     <div
       role="region"
       aria-label="Application update"
-      className="relative flex shrink-0 items-center justify-between gap-3 overflow-hidden border-t border-primary/25 bg-linear-to-r from-primary/[0.14] via-primary/[0.07] to-primary/[0.03] px-3.5 py-2 text-xs sm:px-4"
+      className={cn(
+        "relative flex shrink-0 items-center justify-between gap-3 overflow-hidden border-t border-primary/25 bg-linear-to-r from-primary/[0.14] via-primary/[0.07] to-primary/[0.03] px-3.5 text-xs sm:px-4",
+        isMaximized ? "py-2" : "pt-2 pb-2.5"
+      )}
     >
       <div className="flex min-w-0 items-center gap-2.5">
         <div
@@ -89,45 +129,38 @@ export function UpdateBanner({
           {mode === "ready" ? (
             <>
               <span className="font-medium text-foreground">
-                Latch update installed
+                Ready to restart
               </span>
-              <span className="rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[11px] font-semibold text-primary">
-                v{version}
-              </span>
+              {versionBadge}
               <span className="hidden text-muted-foreground sm:inline">
-                Restart when you&apos;re ready to switch versions.
+                Apply when you&apos;re ready
               </span>
             </>
           ) : mode === "downloading" ? (
             <>
-              <span className="font-medium text-foreground">
-                Installing Latch
-              </span>
-              {version ? (
-                <span className="rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[11px] font-semibold text-primary">
-                  v{version}
+              <span className="font-medium text-foreground">Downloading</span>
+              {versionBadge}
+              {transferLabel ? (
+                <span className="text-muted-foreground">
+                  <span aria-hidden="true">· </span>
+                  <span className="font-mono text-[11px] tabular-nums">
+                    {transferLabel}
+                  </span>
                 </span>
               ) : null}
-              <span className="hidden text-muted-foreground sm:inline">
-                {progress >= 100
-                  ? "Staging package…"
-                  : "Downloading in the background — keep working."}
-              </span>
             </>
           ) : (
             <>
               <span className="font-medium text-primary">Update available</span>
-              <span className="rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 py-px font-mono text-[11px] font-semibold text-primary">
-                v{version}
-              </span>
+              {versionBadge}
               {sizeLabel ? (
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {sizeLabel}
+                <span className="text-muted-foreground">
+                  <span aria-hidden="true">· </span>
+                  <span className="font-mono text-[11px] tabular-nums">
+                    {sizeLabel}
+                  </span>
                 </span>
               ) : null}
-              <span className="hidden text-muted-foreground md:inline">
-                · Installs in-app and asks before restarting
-              </span>
             </>
           )}
         </div>
@@ -140,11 +173,14 @@ export function UpdateBanner({
               variant="ghost"
               size="xs"
               onClick={onOpenDetails}
-              className="hidden text-muted-foreground hover:bg-primary/12 hover:text-foreground sm:inline-flex"
+              className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
             >
               Details
             </Button>
-            <span className="rounded-[4px] border border-primary/30 bg-primary/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary tabular-nums">
+            <span
+              aria-label={`${progress} percent complete`}
+              className="rounded-[4px] border border-primary/30 bg-primary/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary tabular-nums"
+            >
               {progress}%
             </span>
           </>
@@ -153,16 +189,17 @@ export function UpdateBanner({
             <Button
               size="xs"
               onClick={() => onRequestRestart(version)}
+              aria-label={`Restart to apply Latch v${version}`}
               className="shadow-2xs"
             >
               <RefreshCwIcon data-icon="inline-start" />
-              Restart to apply
+              Restart
             </Button>
             <Button
               variant="ghost"
               size="xs"
               onClick={onOpenDetails}
-              className="hidden text-muted-foreground hover:bg-primary/12 hover:text-foreground sm:inline-flex"
+              className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
             >
               Details
             </Button>
@@ -191,16 +228,19 @@ export function UpdateBanner({
               size="xs"
               onClick={onInstallUpdate}
               disabled={updates.checkInProgress}
+              aria-label={
+                version ? `Install Latch v${version}` : "Install update"
+              }
               className="shadow-2xs"
             >
               <DownloadIcon data-icon="inline-start" />
-              Install v{version}
+              Install
             </Button>
             <Button
               variant="ghost"
               size="xs"
               onClick={onOpenDetails}
-              className="hidden text-muted-foreground hover:bg-primary/12 hover:text-foreground sm:inline-flex"
+              className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
             >
               Details
             </Button>

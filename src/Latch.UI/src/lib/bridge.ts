@@ -24,10 +24,15 @@ export interface MonitorDto {
   label: string
   deviceName: string
   isPrimary: boolean
+  /** Desktop origin (full bounds), used for Windows-style multi-mon layout. */
   x?: number
   y?: number
+  /** Work-area size — zone coordinates are relative to this. */
   width: number
   height: number
+  /** Full monitor bounds size for spatial arrangement (falls back to width/height). */
+  boundsWidth?: number
+  boundsHeight?: number
   activeLayoutName: string
   defaultLayoutName?: string | null
   zones: ZoneDto[]
@@ -79,7 +84,11 @@ export interface PickedExeDto {
   iconDataUrl: string | null
 }
 
+export type AppRuleTrigger = "shown" | "focus" | "restore"
+
 export interface AppRuleItemDto {
+  /** When false, rule is kept but never fires. Defaults true. */
+  enabled?: boolean
   exeName: string
   exePath?: string | null
   appName?: string
@@ -91,6 +100,22 @@ export interface AppRuleItemDto {
   snapMode: SnapMode
   flash: boolean
   restoreOnClose: boolean
+  trigger?: AppRuleTrigger
+  delayMs?: number
+  stealFocus?: boolean
+  excludeExeNames?: string[]
+}
+
+export interface WorkspacePlacementDto {
+  exeName: string
+  monitorKey: string | null
+  zoneIndex: number
+  presetName?: string | null
+}
+
+export interface WorkspaceProfileDto {
+  name: string
+  placements: WorkspacePlacementDto[]
 }
 
 export interface UpdatesDto {
@@ -119,12 +144,123 @@ export interface GeneralDto {
   firstRunCompleted?: boolean
   startWithWindows?: boolean
   alwaysRunAsAdmin?: boolean
-  shiftDragSnap: boolean
+  /** When false, dragging never engages zone snap. */
+  dragSnapEnabled: boolean
+  /** Ctrl/Alt/Shift/Win bits; 0 = snap on plain drag. */
+  dragSnapModifiers: number
+  /** @deprecated Migrated to dragSnapEnabled + dragSnapModifiers. */
+  dragSnapMode?: "disabled" | "drag" | "shiftDrag"
+  /** @deprecated Migrated to dragSnapEnabled + dragSnapModifiers. */
+  shiftDragSnap?: boolean
   snapOnMaximize: boolean
   captionSnapFlyout: boolean
   animateWindowSnap?: boolean
   winArrowSnap?: boolean
+  preferEmptyZones?: boolean
+  packOnVacate?: boolean
+  softSpatialMemory?: boolean
   zoneGapPx: number
+}
+
+/** Matches HotkeyCatalog Mod* bit flags. */
+export const DRAG_SNAP_MOD_ALT = 0x0001
+export const DRAG_SNAP_MOD_CONTROL = 0x0002
+export const DRAG_SNAP_MOD_SHIFT = 0x0004
+export const DRAG_SNAP_MOD_WIN = 0x0008
+const DRAG_SNAP_MOD_MASK =
+  DRAG_SNAP_MOD_ALT |
+  DRAG_SNAP_MOD_CONTROL |
+  DRAG_SNAP_MOD_SHIFT |
+  DRAG_SNAP_MOD_WIN
+
+export function dragSnapModifierLabels(modifiers: number): string[] {
+  const base = modifiers & DRAG_SNAP_MOD_MASK
+  const parts: string[] = []
+  if ((base & DRAG_SNAP_MOD_CONTROL) !== 0) parts.push("Ctrl")
+  if ((base & DRAG_SNAP_MOD_SHIFT) !== 0) parts.push("Shift")
+  if ((base & DRAG_SNAP_MOD_ALT) !== 0) parts.push("Alt")
+  if ((base & DRAG_SNAP_MOD_WIN) !== 0) parts.push("Win")
+  return parts
+}
+
+/** Keycaps for the Bind + Drag chord (or ["Disabled"]). */
+export function dragSnapKeycaps(
+  enabled: boolean,
+  modifiers: number
+): string[] {
+  if (!enabled) return ["Disabled"]
+  return [...dragSnapModifierLabels(modifiers), "Drag"]
+}
+
+/** Normalize host/legacy general payloads into enabled + modifier bits. */
+export function normalizeGeneralDto(
+  raw: Partial<GeneralDto> & {
+    dragSnapMode?: string
+    shiftDragSnap?: boolean
+  }
+): GeneralDto {
+  const base: GeneralDto = {
+    firstRunCompleted: raw.firstRunCompleted,
+    startWithWindows: raw.startWithWindows ?? true,
+    alwaysRunAsAdmin: raw.alwaysRunAsAdmin ?? true,
+    dragSnapEnabled: true,
+    dragSnapModifiers: DRAG_SNAP_MOD_SHIFT,
+    snapOnMaximize: raw.snapOnMaximize ?? true,
+    captionSnapFlyout: raw.captionSnapFlyout ?? true,
+    animateWindowSnap: raw.animateWindowSnap ?? true,
+    winArrowSnap: raw.winArrowSnap ?? true,
+    preferEmptyZones: raw.preferEmptyZones ?? true,
+    packOnVacate: raw.packOnVacate ?? false,
+    softSpatialMemory: raw.softSpatialMemory ?? true,
+    zoneGapPx: raw.zoneGapPx ?? 0,
+  }
+
+  if (typeof raw.dragSnapEnabled === "boolean") {
+    base.dragSnapEnabled = raw.dragSnapEnabled
+    base.dragSnapModifiers =
+      typeof raw.dragSnapModifiers === "number"
+        ? raw.dragSnapModifiers & DRAG_SNAP_MOD_MASK
+        : DRAG_SNAP_MOD_SHIFT
+    return base
+  }
+
+  const mode =
+    typeof raw.dragSnapMode === "string"
+      ? raw.dragSnapMode.trim().toLowerCase()
+      : null
+  if (mode === "disabled" || mode === "off" || mode === "none" || mode === "false") {
+    base.dragSnapEnabled = false
+    base.dragSnapModifiers = DRAG_SNAP_MOD_SHIFT
+    return base
+  }
+  if (mode === "drag" || mode === "always" || mode === "on") {
+    base.dragSnapEnabled = true
+    base.dragSnapModifiers = 0
+    return base
+  }
+  if (
+    mode === "shiftdrag" ||
+    mode === "shift" ||
+    mode === "shift-drag" ||
+    mode === "true"
+  ) {
+    base.dragSnapEnabled = true
+    base.dragSnapModifiers = DRAG_SNAP_MOD_SHIFT
+    return base
+  }
+
+  if (typeof raw.shiftDragSnap === "boolean") {
+    base.dragSnapEnabled = raw.shiftDragSnap
+    base.dragSnapModifiers = DRAG_SNAP_MOD_SHIFT
+    return base
+  }
+
+  if (typeof raw.dragSnapModifiers === "number") {
+    base.dragSnapEnabled = true
+    base.dragSnapModifiers = raw.dragSnapModifiers & DRAG_SNAP_MOD_MASK
+  }
+
+  return base
 }
 
 export interface ShortcutBindingDto {
@@ -149,9 +285,15 @@ export interface AppState {
   windows: OpenWindowDto[]
   knownApps: KnownAppDto[]
   rules: AppRuleItemDto[]
+  workspaceProfiles?: WorkspaceProfileDto[]
+  ruleExcludeExeNames?: string[]
   general: GeneralDto
   systemTheme: SystemThemeDto
   isMaximized?: boolean
+  /** Host window activation; inactive title bar fades per Win11 title-bar guidance. */
+  isWindowActive?: boolean
+  /** False when Windows transparency effects are off — page uses solid background. */
+  micaEnabled?: boolean
   pinnedHwnd: string | null
   isElevated: boolean
   hotkeyRegistrationIssueCount: number
@@ -172,6 +314,7 @@ export type HostEvent =
       message: string
     }
   | ({ type: "exePicked" } & PickedExeDto)
+  | { type: "layoutExport"; json: string }
   | {
       type: "shortcutCapture"
       actionId: string | null
@@ -246,16 +389,21 @@ export type UiCommand =
   | { type: "relaunchAsAdmin" }
   | {
       type: "updateGeneral"
-      shiftDragSnap: boolean
+      dragSnapEnabled: boolean
+      dragSnapModifiers: number
       snapOnMaximize: boolean
       captionSnapFlyout: boolean
       animateWindowSnap?: boolean
       winArrowSnap?: boolean
+      preferEmptyZones?: boolean
+      packOnVacate?: boolean
+      softSpatialMemory?: boolean
       startWithWindows?: boolean
       alwaysRunAsAdmin?: boolean
       telemetryEnabled?: boolean
       zoneGapPx: number
     }
+  | { type: "clearSpatialMemory" }
   | { type: "openDonate" }
   | { type: "openSupportLink"; target: SupportLinkTarget; url?: string }
   | { type: "openConfigFolder" }
@@ -269,6 +417,7 @@ export type UiCommand =
   | {
       type: "saveRule"
       originalExeName?: string
+      enabled?: boolean
       exeName: string
       exePath?: string | null
       presetName: string
@@ -278,10 +427,21 @@ export type UiCommand =
       snapMode: SnapMode
       flash: boolean
       restoreOnClose: boolean
+      trigger?: AppRuleTrigger
+      delayMs?: number
+      stealFocus?: boolean
+      excludeExeNames?: string[]
     }
+  | { type: "exportLayouts" }
+  | { type: "importLayouts"; json: string }
+  | { type: "importFancyZones"; json: string }
   | { type: "removeRule"; exeName: string }
   | { type: "browseExecutable" }
   | { type: "refreshWindows" }
+  | { type: "tileAllWindows" }
+  | { type: "saveWorkspaceProfile"; name: string }
+  | { type: "restoreWorkspaceProfile"; name: string }
+  | { type: "deleteWorkspaceProfile"; name: string }
   | {
       type: "syncWindowTheme"
       mode: "system" | "light" | "dark"
@@ -475,6 +635,7 @@ export const FALLBACK_STATE: AppState = {
   ],
   rules: [
     {
+      enabled: true,
       exeName: "Cyberpunk2077.exe",
       appName: "Cyberpunk 2077",
       iconDataUrl: SHOWCASE_ICON_CYBERPUNK,
@@ -485,8 +646,12 @@ export const FALLBACK_STATE: AppState = {
       snapMode: "forceBorderless",
       flash: true,
       restoreOnClose: true,
+      trigger: "shown",
+      delayMs: 0,
+      stealFocus: true,
     },
     {
+      enabled: true,
       exeName: "Discord.exe",
       appName: "Discord",
       iconDataUrl: SHOWCASE_ICON_DISCORD,
@@ -497,17 +662,26 @@ export const FALLBACK_STATE: AppState = {
       snapMode: "soft",
       flash: false,
       restoreOnClose: false,
+      trigger: "shown",
+      delayMs: 0,
+      stealFocus: true,
     },
   ],
+  workspaceProfiles: [],
+  ruleExcludeExeNames: [],
   general: {
     firstRunCompleted: true,
     startWithWindows: true,
     alwaysRunAsAdmin: true,
-    shiftDragSnap: true,
+    dragSnapEnabled: true,
+    dragSnapModifiers: 0x0004, // Shift
     snapOnMaximize: true,
     captionSnapFlyout: true,
     animateWindowSnap: true,
     winArrowSnap: true,
+    preferEmptyZones: true,
+    packOnVacate: false,
+    softSpatialMemory: true,
     zoneGapPx: 0,
   },
   systemTheme: {
@@ -515,12 +689,14 @@ export const FALLBACK_STATE: AppState = {
     accentHex: "#0078D4",
   },
   isMaximized: false,
+  isWindowActive: true,
+  micaEnabled: true,
   pinnedHwnd: "1001",
   isElevated: true,
   hotkeyRegistrationIssueCount: 0,
   shortcutBindings: [],
-  statusText: "Hold Shift while dragging any window to snap into a zone.",
-  appVersion: "0.1.0",
+  statusText: "Drag windows with your bind chord to snap into a zone.",
+  appVersion: "0.1.3",
   configPath: "%AppData%\\Latch\\config.json",
   updates: {
     checkOnStartup: false,
@@ -539,7 +715,7 @@ export const FALLBACK_STATE: AppState = {
   },
   telemetry: {
     enabled: false,
-    previewJson: "{\n  \"event\": \"install\",\n  \"appVersion\": \"0.1.0\"\n}",
+    previewJson: "{\n  \"event\": \"install\",\n  \"appVersion\": \"0.1.3\"\n}",
   },
 }
 

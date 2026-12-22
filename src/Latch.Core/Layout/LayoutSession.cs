@@ -1,4 +1,3 @@
-using Latch.Core.Aspect;
 using Latch.Core.Presets;
 using Latch.Core.Regions;
 
@@ -39,9 +38,9 @@ public sealed class LayoutSession
                 return layout;
             }
 
-            var fallback = workAreaHint is { } work && work.Height > 0 && work.Width / work.Height >= 2.0
-                ? SplitDistanceSolver.BestEqualColumns(work)
-                : BuiltinPresets.TwoWayHorizontal();
+            // Prefer a real builtin preset — do not invent aspect-aware "N-column" ad-hoc layouts here.
+            // Those stay available via the Aspect Columns hotkey / tray action only.
+            var fallback = BuiltinPresets.TwoWayHorizontal();
             _activeByMonitor[monitorKey] = fallback;
             return fallback;
         }
@@ -80,7 +79,7 @@ public sealed class LayoutSession
         return preset;
     }
 
-    public RegionLayout CyclePresets(string monitorKey, IReadOnlyList<string>? names = null)
+    public RegionLayout CyclePresets(string monitorKey, IReadOnlyList<string>? names = null, int direction = 1)
     {
         RegionLayout next;
         lock (_gate)
@@ -100,12 +99,34 @@ public sealed class LayoutSession
                 return GetActive(monitorKey);
             }
 
+            var step = direction < 0 ? -1 : 1;
             var key = monitorKey + "::" + string.Join("|", pool.Select(p => p.Name));
             _cycleIndex.TryGetValue(key, out var index);
-            index = (index + 1) % pool.Count;
+            index = ((index + step) % pool.Count + pool.Count) % pool.Count;
             _cycleIndex[key] = index;
             next = pool[index];
             _activeByMonitor[monitorKey] = next;
+        }
+
+        Changed?.Invoke();
+        return next;
+    }
+
+    /// <summary>Apply preset by 0-based index in the current pool (all presets). Returns null if out of range.</summary>
+    public RegionLayout? ApplyPresetByIndex(string monitorKey, int index)
+    {
+        RegionLayout? next;
+        lock (_gate)
+        {
+            if (index < 0 || index >= _presets.Count)
+            {
+                return null;
+            }
+
+            next = _presets[index];
+            _activeByMonitor[monitorKey] = next;
+            var key = monitorKey + "::" + string.Join("|", _presets.Select(p => p.Name));
+            _cycleIndex[key] = index;
         }
 
         Changed?.Invoke();

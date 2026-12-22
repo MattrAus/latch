@@ -125,9 +125,10 @@ public partial class SnapFlyoutWindow : Window
         }
 
         var hwnd = OverlayHwnd;
+        // Always reassert TOPMOST — HWND_TOP can slip under ShellExperienceHost's snap layouts.
         NativeMethods.SetWindowPos(
             hwnd,
-            (IntPtr)NativeMethods.HWND_TOP,
+            (IntPtr)NativeMethods.HWND_TOPMOST,
             left,
             top,
             widthPx,

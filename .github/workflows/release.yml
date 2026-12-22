@@ -4,6 +4,8 @@
 #
 # Optional repository variables (Settings → Secrets and variables → Actions → Variables):
 #   LATCH_TELEMETRY_URL  — overrides default telemetry ingest endpoint at publish time
+# Optional repository secret:
+#   LATCH_TELEMETRY_INGEST_TOKEN — same value as the worker INGEST_TOKEN secret. Omitted builds cannot post telemetry.
 #
 # GITHUB_TOKEN uploads release assets in this workflow. Public clients update with no PAT.
 # Maintainers can test private feeds only in Debug builds via LATCH_GITHUB_TOKEN (see docs/INSTALL.md).
@@ -97,6 +99,7 @@ jobs:
         env:
           LATCH_VERSION: ${{ steps.version.outputs.version }}
           LATCH_TELEMETRY: ${{ vars.LATCH_TELEMETRY_URL }}
+          LATCH_TELEMETRY_INGEST_TOKEN: ${{ secrets.LATCH_TELEMETRY_INGEST_TOKEN }}
         run: |
           $version = $env:LATCH_VERSION
           $publishArgs = @(
@@ -109,6 +112,9 @@ jobs:
           if ($env:LATCH_TELEMETRY) {
             $publishArgs += "-p:LatchTelemetryUrl=$env:LATCH_TELEMETRY"
           }
+          if ($env:LATCH_TELEMETRY_INGEST_TOKEN) {
+            $publishArgs += "-p:LatchTelemetryIngestToken=$env:LATCH_TELEMETRY_INGEST_TOKEN"
+          }
           & dotnet @publishArgs
 
       - name: Install Velopack CLI
@@ -120,18 +126,94 @@ jobs:
         shell: pwsh
         env:
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LATCH_VERSION: ${{ steps.version.outputs.version }}
           IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
-          $downloadArgs = @(
-            'download', 'github',
-            '--repoUrl', $env:REPO_URL,
-            '--token', $env:GH_TOKEN
-          )
-          if ($env:IS_PRERELEASE -match '^(?i)true$') {
-            $downloadArgs += '--pre'
+          function ConvertTo-BaseVersion([string] $raw) {
+            if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+            $clean = ($raw.Trim() -replace '^[vV]', '') -replace '[-+].*$', ''
+            $parsed = $null
+            if ([version]::TryParse($clean, [ref]$parsed)) { return $parsed }
+            return $null
           }
-          & vpk @downloadArgs
+
+          $currentVer = ConvertTo-BaseVersion $env:LATCH_VERSION
+          $downloadedViaGh = $false
+
+          if ($currentVer) {
+            try {
+              $releases = gh api "repos/$env:GH_REPO/releases?per_page=30" | ConvertFrom-Json
+              $latest = $releases | Where-Object { -not $_.draft } | Select-Object -First 1
+              $latestVer = if ($latest) { ConvertTo-BaseVersion $latest.tag_name } else { $null }
+
+              # If the latest GitHub release is already >= $LATCH_VERSION (e.g. re-running a tag),
+              # `vpk download github` would pull that equal/newer release and cause `vpk pack` to abort.
+              # Instead, fetch the highest predecessor strictly older than $LATCH_VERSION.
+              if ($latestVer -and $latestVer -ge $currentVer) {
+                $predecessor = $releases |
+                  Where-Object {
+                    -not $_.draft -and
+                    ($pv = ConvertTo-BaseVersion $_.tag_name) -and
+                    ($pv -lt $currentVer) -and
+                    ($_.assets | Where-Object { $_.name -eq 'releases.win.json' }) -and
+                    ($_.assets | Where-Object { $_.name -like '*-full.nupkg' })
+                  } |
+                  Sort-Object { ConvertTo-BaseVersion $_.tag_name } -Descending |
+                  Select-Object -First 1
+
+                if ($predecessor) {
+                  New-Item -ItemType Directory -Force -Path "Releases" | Out-Null
+                  Write-Host "Downloading delta baseline from predecessor $($predecessor.tag_name)..."
+                  gh release download $predecessor.tag_name --repo "$env:GH_REPO" --dir "Releases" -p "releases.win.json" -p "*-full.nupkg" --clobber
+                } else {
+                  Write-Host "No predecessor release older than $env:LATCH_VERSION found; skipping delta baseline."
+                }
+                $downloadedViaGh = $true
+              }
+            } catch {
+              Write-Warning "Predecessor probe failed, falling back to vpk download: $_"
+            }
+          }
+
+          if (-not $downloadedViaGh) {
+            $downloadArgs = @(
+              'download', 'github',
+              '--repoUrl', $env:REPO_URL,
+              '--token', $env:GH_TOKEN
+            )
+            if ($env:IS_PRERELEASE -match '^(?i)true$') {
+              $downloadArgs += '--pre'
+            }
+            & vpk @downloadArgs
+          }
+
+          # Safety guard: strip any downloaded release entries >= $LATCH_VERSION so `vpk pack` never fails on re-runs.
+          $indexPath = "Releases/releases.win.json"
+          if ($currentVer -and (Test-Path $indexPath)) {
+            $indexObj = Get-Content $indexPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $kept = @()
+            foreach ($asset in @($indexObj.Assets)) {
+              $assetVer = ConvertTo-BaseVersion "$($asset.Version)"
+              if ($assetVer -and $assetVer -ge $currentVer) {
+                Write-Host "Pruning equal/newer cached asset $($asset.FileName) ($($asset.Version)) before vpk pack."
+                if ($asset.FileName) {
+                  Remove-Item (Join-Path "Releases" $asset.FileName) -Force -ErrorAction SilentlyContinue
+                }
+              } else {
+                $kept += $asset
+              }
+            }
+            if ($kept.Count -eq 0) {
+              Remove-Item $indexPath -Force -ErrorAction SilentlyContinue
+            } elseif ($kept.Count -ne @($indexObj.Assets).Count) {
+              $indexObj.Assets = $kept
+              $json = $indexObj | ConvertTo-Json -Depth 10 -Compress
+              [System.IO.File]::WriteAllText($indexPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+            }
+          }
+          $global:LASTEXITCODE = 0
 
       - name: Prepare release notes
         continue-on-error: true

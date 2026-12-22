@@ -16,6 +16,20 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyUnpin = 6;
     public const int HotkeyPinToggle = 7;
     public const int HotkeyEditRegions = 8;
+    public const int HotkeyCyclePrevious = 9;
+    public const int HotkeyCenter = 10;
+    public const int HotkeyExpand = 11;
+    public const int HotkeyContract = 12;
+    public const int HotkeySwap = 13;
+    public const int HotkeyZoneCycle = 14;
+    public const int HotkeyMonitorNext = 15;
+    public const int HotkeyMonitorPrev = 16;
+    public const int HotkeyShowLatch = 17;
+    public const int HotkeyTileAll = 18;
+    public const int HotkeyAlwaysOnTop = 19;
+    public const int HotkeyOpacityDown = 20;
+    public const int HotkeyOpacityUp = 21;
+    public const int HotkeySnapUndo = 22;
     public const int HotkeyZoneBase = 100; // 101..109 => zone 1..9
 
     private readonly LayoutController _layouts;
@@ -106,7 +120,9 @@ public sealed class HotkeyService : IDisposable
         UnregisterAllFromOs();
         _unavailableActions.Clear();
 
-        var shortcuts = _config.Shortcuts;
+        var shortcuts = _config.PrivilegedActionsTrusted
+            ? _config.Shortcuts
+            : new Dictionary<string, HotkeyBindingDto>(StringComparer.OrdinalIgnoreCase);
         foreach (var action in HotkeyCatalog.Actions)
         {
             var binding = HotkeyCatalog.Resolve(action.Id, shortcuts);
@@ -663,7 +679,11 @@ public sealed class HotkeyService : IDisposable
                 handled = true;
                 break;
             case HotkeyCycle:
-                _layouts.CycleAndFlash();
+                _layouts.CycleAndFlash(direction: 1);
+                handled = true;
+                break;
+            case HotkeyCyclePrevious:
+                _layouts.CycleAndFlash(direction: -1);
                 handled = true;
                 break;
             case HotkeySnap:
@@ -687,6 +707,107 @@ public sealed class HotkeyService : IDisposable
                 _layouts.ApplyAspectAwareColumns();
                 handled = true;
                 break;
+            case HotkeyCenter:
+                if (_snapper.TryCenterFocused(_winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Centered window.");
+                }
+
+                handled = true;
+                break;
+            case HotkeyExpand:
+                if (_snapper.TryExpandFocused(_borderless, _winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Expanded into neighboring zone.");
+                }
+
+                handled = true;
+                break;
+            case HotkeyContract:
+                if (_snapper.TryContractFocused(_borderless, _winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Contracted to zone.");
+                }
+
+                handled = true;
+                break;
+            case HotkeySwap:
+                if (_snapper.TrySwapWithNeighbor(_borderless, _winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Swapped with neighbor.");
+                }
+
+                handled = true;
+                break;
+            case HotkeyZoneCycle:
+                _snapper.TryCycleFocusInZone(_winEvents.LastExternalForeground);
+                handled = true;
+                break;
+            case HotkeyMonitorNext:
+                if (_snapper.TryThrowToMonitor(1, _borderless, _winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Moved window to next monitor.");
+                }
+
+                handled = true;
+                break;
+            case HotkeyMonitorPrev:
+                if (_snapper.TryThrowToMonitor(-1, _borderless, _winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Moved window to previous monitor.");
+                }
+
+                handled = true;
+                break;
+            case HotkeyShowLatch:
+                ShowLatchMainWindow();
+                handled = true;
+                break;
+            case HotkeyTileAll:
+            {
+                var placed = _snapper.TryTileAllOnMonitor(null, _borderless);
+                StatusChanged?.Invoke(placed > 0
+                    ? $"Tiled {placed} window(s) into zones."
+                    : "No windows to tile on this monitor.");
+                handled = true;
+                break;
+            }
+            case HotkeyAlwaysOnTop:
+                if (_snapper.TryToggleAlwaysOnTop(_winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Toggled always-on-top.");
+                }
+
+                handled = true;
+                break;
+            case HotkeyOpacityDown:
+                if (_snapper.TryAdjustOpacity(-20, _winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Decreased window opacity.");
+                }
+
+                handled = true;
+                break;
+            case HotkeyOpacityUp:
+                if (_snapper.TryAdjustOpacity(20, _winEvents.LastExternalForeground))
+                {
+                    StatusChanged?.Invoke("Increased window opacity.");
+                }
+
+                handled = true;
+                break;
+            case HotkeySnapUndo:
+                if (_snapper.TryUndoLastPlacement())
+                {
+                    StatusChanged?.Invoke("Undid last snap.");
+                }
+                else
+                {
+                    StatusChanged?.Invoke("Nothing to undo.");
+                }
+
+                handled = true;
+                break;
             case HotkeyForceBorderless:
                 _borderless.TryForceForeground(fallbackExternalHwnd: _winEvents.LastExternalForeground);
                 handled = true;
@@ -707,9 +828,18 @@ public sealed class HotkeyService : IDisposable
                 _layouts.OpenRegionEditor();
                 handled = true;
                 break;
+            default:
+                break;
         }
 
         return IntPtr.Zero;
+    }
+
+    private static void ShowLatchMainWindow()
+    {
+        var main = System.Windows.Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault()
+                   ?? System.Windows.Application.Current?.MainWindow as MainWindow;
+        main?.RestoreAndActivateFromTray();
     }
 
     public void Dispose()

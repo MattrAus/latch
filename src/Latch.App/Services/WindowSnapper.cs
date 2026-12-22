@@ -51,9 +51,16 @@ public sealed class WindowSnapper(
         | NativeMethods.WS_EX_TOOLWINDOW
         | NativeMethods.WS_EX_APPWINDOW;
 
+    private const int MaxPlacementUndoEntries = 20;
+
     private readonly object _stateGate = new();
     private readonly Dictionary<IntPtr, PreLatchState> _preLatchStates = [];
     private readonly Dictionary<IntPtr, PendingPreDragSnapshot> _pendingPreDrag = [];
+    private readonly List<PlacementUndoEntry> _placementUndoStack = [];
+    private int _placementUndoSuppressDepth;
+
+    /// <summary>Optional soft spatial memory (wired from <see cref="AppServices"/>).</summary>
+    public SpatialMemoryService? SpatialMemory { get; set; }
 
     public enum PlacementMode
     {
@@ -111,9 +118,78 @@ public sealed class WindowSnapper(
         }
 
         var root = WindowPlacement.GetRoot(hwnd);
+        PreLatchState? state;
         lock (_stateGate)
         {
-            _preLatchStates.Remove(root);
+            _preLatchStates.Remove(root, out state);
+        }
+
+        if (state is not null)
+        {
+            RestoreCornerPreference(root, state);
+        }
+    }
+
+    /// <summary>
+    /// How Win11 DWM corners should look while a window is latched.
+    /// Zone-fill uses square edges; centered / partial placements keep the app default.
+    /// </summary>
+    public enum LatchedCornerStyle
+    {
+        Square,
+        Preserve,
+    }
+
+    /// <summary>
+    /// Forces square Win11 corners for a zone-filling latched window (soft snap / force borderless).
+    /// No-ops when the window is not tracked as latched, or for Latch's own dashboard.
+    /// </summary>
+    public void ApplyLatchedSquareCorners(IntPtr hwnd) =>
+        SyncLatchedCornerStyle(hwnd, LatchedCornerStyle.Square);
+
+    /// <summary>
+    /// Applies or restores DWM corner preference for a latched window.
+    /// </summary>
+    public void SyncLatchedCornerStyle(IntPtr hwnd, LatchedCornerStyle style)
+    {
+        if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
+        {
+            return;
+        }
+
+        var root = WindowPlacement.GetRoot(hwnd);
+        if (IsLatchMainWindow(root))
+        {
+            return;
+        }
+
+        PreLatchState? state;
+        lock (_stateGate)
+        {
+            if (!_preLatchStates.TryGetValue(root, out state))
+            {
+                return;
+            }
+
+            if (!state.HasSavedCornerPreference)
+            {
+                state.OriginalCornerPreference = WindowCornerPreference.TryGet(root, out var pref)
+                    ? pref
+                    : NativeMethods.DWMWCP_DEFAULT;
+                state.HasSavedCornerPreference = true;
+            }
+        }
+
+        switch (style)
+        {
+            case LatchedCornerStyle.Square:
+                WindowCornerPreference.ApplySquare(root);
+                break;
+            case LatchedCornerStyle.Preserve:
+                RestoreCornerPreference(root, state);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(style), style, null);
         }
     }
 
@@ -273,6 +349,7 @@ public sealed class WindowSnapper(
         }
 
         RestoreOriginalStylesIfSaved(root, state);
+        RestoreCornerPreference(root, state);
 
         var cursorX = NativeMethods.GetCursorPos(out var pt)
             ? (double)pt.X
@@ -327,6 +404,7 @@ public sealed class WindowSnapper(
         if (state is not null)
         {
             RestoreOriginalStylesIfSaved(root, state);
+            RestoreCornerPreference(root, state);
 
             var centerX = (int)Math.Round(state.OriginalVisibleBounds.X + (state.OriginalVisibleBounds.Width * 0.5));
             var centerY = (int)Math.Round(state.OriginalVisibleBounds.Y + (state.OriginalVisibleBounds.Height * 0.5));
@@ -621,7 +699,8 @@ public sealed class WindowSnapper(
         }
 
         int fromIndex;
-        if (WindowPlacement.TryGetCenter(hwnd, out var cx, out var cy))
+        var hasCenter = WindowPlacement.TryGetCenter(hwnd, out var cx, out var cy);
+        if (hasCenter)
         {
             fromIndex = ZoneNavigation.IndexContainingPoint(leaves, cx, cy);
         }
@@ -630,18 +709,254 @@ public sealed class WindowSnapper(
             fromIndex = -1;
         }
 
+        var wasFreeFloating = fromIndex < 0;
         if (fromIndex < 0)
         {
             fromIndex = 0;
         }
 
-        var toIndex = ZoneNavigation.FindNeighborIndex(leaves, fromIndex, direction);
+        int toIndex;
+        if (wasFreeFloating
+            && hasCenter
+            && config.General.SoftSpatialMemory
+            && SpatialMemory is not null)
+        {
+            var preferred = SpatialMemory.TryGetPreferredZone(hwnd, monitor.Key, layout.Name);
+            if (preferred is int pref
+                && pref >= 0
+                && pref < leaves.Count
+                && IsPointTowardZone(cx, cy, leaves[pref], direction))
+            {
+                toIndex = pref;
+            }
+            else
+            {
+                toIndex = ZoneNavigation.FindNeighborIndex(leaves, fromIndex, direction);
+            }
+        }
+        else
+        {
+            toIndex = ZoneNavigation.FindNeighborIndex(leaves, fromIndex, direction);
+        }
+
         if (toIndex < 0)
+        {
+            // Already in an outer zone — continue onto the adjacent display.
+            return !wasFreeFloating
+                   && TryMoveToAdjacentMonitor(hwnd, monitor, leaves, fromIndex, direction, borderless, resistant);
+        }
+
+        if (config.General.PreferEmptyZones)
+        {
+            var occupied = CollectOccupiedZoneIndices(leaves, excludeHwnd: hwnd);
+            if (!(wasFreeFloating && !occupied.Contains(toIndex)))
+            {
+                toIndex = ZoneOccupancy.FindNeighborPreferEmpty(leaves, fromIndex, direction, occupied);
+            }
+
+            if (toIndex < 0)
+            {
+                return false;
+            }
+        }
+
+        var snapped = TrySnapOrForceToZoneIndex(hwnd, toIndex, borderless, monitor);
+        if (snapped)
+        {
+            SpatialMemory?.Remember(hwnd, monitor.Key, toIndex, layout.Name);
+        }
+
+        return snapped;
+    }
+
+    /// <summary>
+    /// Win+Arrow past the last zone on this display: land in the overlapping zone on the next monitor.
+    /// </summary>
+    private bool TryMoveToAdjacentMonitor(
+        IntPtr hwnd,
+        MonitorInfoDto current,
+        IReadOnlyList<RegionRect> fromLeaves,
+        int fromIndex,
+        ZoneNavDirection direction,
+        BorderlessForceService borderless,
+        bool resistant)
+    {
+        if (fromIndex < 0 || fromIndex >= fromLeaves.Count)
         {
             return false;
         }
 
-        return TrySnapOrForceToZoneIndex(hwnd, toIndex, borderless, monitor);
+        var physical = monitors.GetMonitors().ToList();
+        var fromMonitorIndex = physical.FindIndex(m =>
+            string.Equals(m.Key, current.Key, StringComparison.OrdinalIgnoreCase));
+        if (fromMonitorIndex < 0)
+        {
+            return false;
+        }
+
+        var bounds = physical.Select(m => m.Bounds).ToList();
+        var adjacentIndex = MonitorArrangement.FindAdjacentIndex(bounds, fromMonitorIndex, direction);
+        if (adjacentIndex < 0)
+        {
+            return false;
+        }
+
+        var target = physical[adjacentIndex];
+        var toArea = resistant ? target.Bounds : target.WorkArea;
+        var toLayout = layouts.GetActive(target.Key, toArea);
+        var toLeaves = RegionGeometry.Flatten(toLayout, toArea);
+        if (toLeaves.Count == 0)
+        {
+            return false;
+        }
+
+        var entry = ZoneNavigation.FindEntryIndex(fromLeaves[fromIndex], toLeaves, direction);
+        if (entry < 0)
+        {
+            return false;
+        }
+
+        var snapped = TrySnapOrForceToZoneIndex(hwnd, entry, borderless, target);
+        if (snapped)
+        {
+            SpatialMemory?.Remember(hwnd, target.Key, entry, toLayout.Name);
+        }
+
+        return snapped;
+    }
+
+    /// <summary>When a window vacates a zone, optionally slide one seam-adjacent neighbor into it.</summary>
+    public bool TryPackTowardVacatedWindow(IntPtr vacatedHwnd, BorderlessForceService borderless)
+    {
+        if (!config.General.PackOnVacate)
+        {
+            return false;
+        }
+
+        vacatedHwnd = WindowPlacement.GetRoot(vacatedHwnd);
+        int cx;
+        int cy;
+        if (WindowPlacement.TryGetCenter(vacatedHwnd, out cx, out cy))
+        {
+            // ok
+        }
+        else if (WindowPlacement.TryGetVisibleBounds(vacatedHwnd, out var bounds))
+        {
+            cx = (int)(bounds.X + bounds.Width / 2);
+            cy = (int)(bounds.Y + bounds.Height / 2);
+        }
+        else
+        {
+            return false;
+        }
+
+        var monitor = monitors.FromPoint(cx, cy) ?? monitors.FromWindow(vacatedHwnd);
+        if (monitor is null)
+        {
+            return false;
+        }
+
+        var resistant = BorderlessForceService.LooksSoftResistant(vacatedHwnd);
+        var area = resistant ? monitor.Bounds : monitor.WorkArea;
+        var layout = layouts.GetActive(monitor.Key, area);
+        var leaves = RegionGeometry.Flatten(layout, area);
+        if (leaves.Count == 0)
+        {
+            return false;
+        }
+
+        var vacatedZone = ZoneNavigation.IndexContainingPoint(leaves, cx, cy);
+        if (vacatedZone < 0)
+        {
+            return false;
+        }
+
+        // Find a window whose center is in a seam-adjacent zone; move it into the vacated zone.
+        IntPtr donor = IntPtr.Zero;
+        var donorZone = -1;
+        foreach (var win in GetOpenSnappableWindows())
+        {
+            if (win.Hwnd == vacatedHwnd || IsLatchMainWindow(win.Hwnd))
+            {
+                continue;
+            }
+
+            if (!WindowPlacement.TryGetCenter(win.Hwnd, out var wx, out var wy))
+            {
+                continue;
+            }
+
+            var z = ZoneNavigation.IndexContainingPoint(leaves, wx, wy);
+            if (z < 0 || z == vacatedZone)
+            {
+                continue;
+            }
+
+            if (!ZoneOccupancySharesEdge(leaves[vacatedZone], leaves[z]))
+            {
+                continue;
+            }
+
+            donor = win.Hwnd;
+            donorZone = z;
+            break;
+        }
+
+        if (donor == IntPtr.Zero || donorZone < 0)
+        {
+            return false;
+        }
+
+        return TrySnapOrForceToZoneIndex(donor, vacatedZone, borderless, monitor);
+    }
+
+    public HashSet<int> CollectOccupiedZoneIndices(IReadOnlyList<RegionRect> leaves, IntPtr excludeHwnd)
+    {
+        excludeHwnd = WindowPlacement.GetRoot(excludeHwnd);
+        var centers = new List<(double X, double Y)>();
+        foreach (var win in GetOpenSnappableWindows())
+        {
+            if (win.Hwnd == excludeHwnd || IsLatchMainWindow(win.Hwnd) || NativeMethods.IsIconic(win.Hwnd))
+            {
+                continue;
+            }
+
+            if (WindowPlacement.TryGetCenter(win.Hwnd, out var x, out var y))
+            {
+                centers.Add((x, y));
+            }
+        }
+
+        return ZoneOccupancy.BuildOccupiedSet(leaves, centers);
+    }
+
+    private static bool IsPointTowardZone(double x, double y, RegionRect zone, ZoneNavDirection direction)
+    {
+        var cx = zone.X + zone.Width / 2;
+        var cy = zone.Y + zone.Height / 2;
+        return direction switch
+        {
+            ZoneNavDirection.Left => cx < x - 0.5,
+            ZoneNavDirection.Right => cx > x + 0.5,
+            ZoneNavDirection.Up => cy < y - 0.5,
+            ZoneNavDirection.Down => cy > y + 0.5,
+            _ => false,
+        };
+    }
+
+    private static bool ZoneOccupancySharesEdge(RegionRect a, RegionRect b)
+    {
+        const double tol = 12;
+        var vertical =
+            (Math.Abs(a.Right - b.X) <= tol || Math.Abs(b.Right - a.X) <= tol)
+            && a.Y < b.Bottom - 0.5 && b.Y < a.Bottom - 0.5;
+        if (vertical)
+        {
+            return true;
+        }
+
+        return (Math.Abs(a.Bottom - b.Y) <= tol || Math.Abs(b.Bottom - a.Y) <= tol)
+               && a.X < b.Right - 0.5 && b.X < a.Right - 0.5;
     }
 
     /// <summary>
@@ -672,7 +987,7 @@ public sealed class WindowSnapper(
 
         var createdPreLatch = CapturePreLatchIfNeeded(hwnd);
         var resistant = BorderlessForceService.LooksSoftResistant(hwnd) || borderless.IsWindowPinned(hwnd);
-        if (!resistant && Place(hwnd, target))
+        if (!resistant && TryPlaceInZoneOrCenterIfConstrained(hwnd, target))
         {
             return true;
         }
@@ -714,13 +1029,17 @@ public sealed class WindowSnapper(
 
         var createdPreLatch = CapturePreLatchIfNeeded(hwnd);
         var resistant = BorderlessForceService.LooksSoftResistant(hwnd) || borderless.IsWindowPinned(hwnd);
-        if (!resistant && TrySnapWindowToZoneIndex(hwnd, zoneIndex, monitorOverride))
+        if (!resistant
+            && TryResolveZonePlacement(hwnd, zoneIndex, monitorOverride, out var zoneTarget)
+            && TryPlaceInZoneOrCenterIfConstrained(hwnd, zoneTarget))
         {
+            RememberSpatialAfterZoneSnap(hwnd, zoneIndex, monitorOverride);
             return true;
         }
 
         if (borderless.TryForceWindow(hwnd, forceDuration, zoneIndex, monitorOverride))
         {
+            RememberSpatialAfterZoneSnap(hwnd, zoneIndex, monitorOverride);
             return true;
         }
 
@@ -732,6 +1051,613 @@ public sealed class WindowSnapper(
         return false;
     }
 
+    private void RememberSpatialAfterZoneSnap(IntPtr hwnd, int zoneIndex, MonitorInfoDto? monitorOverride)
+    {
+        var monitor = monitorOverride ?? monitors.FromWindow(hwnd) ?? monitors.FromCursor();
+        if (monitor is null)
+        {
+            return;
+        }
+
+        var resistant = BorderlessForceService.LooksSoftResistant(hwnd);
+        var area = resistant ? monitor.Bounds : monitor.WorkArea;
+        var layout = layouts.GetActive(monitor.Key, area);
+        SpatialMemory?.Remember(hwnd, monitor.Key, zoneIndex, layout.Name);
+    }
+
+    /// <summary>
+    /// Predict fill-vs-center placement for drag overlay without mutating the window.
+    /// Soft-resistant windows are assumed to fill; thick-frame windows are assumed to fill;
+    /// otherwise the current size is centered in the zone. Drop still uses the real size probe.
+    /// </summary>
+    public RegionRect PredictSoftPlacementRect(IntPtr hwnd, RegionRect zoneTarget)
+    {
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        if (hwnd == IntPtr.Zero || zoneTarget.Width <= 0 || zoneTarget.Height <= 0)
+        {
+            return zoneTarget;
+        }
+
+        if (BorderlessForceService.LooksSoftResistant(hwnd))
+        {
+            return zoneTarget;
+        }
+
+        if (!WindowPlacement.TryGetVisibleBounds(hwnd, out var current))
+        {
+            return zoneTarget;
+        }
+
+        if (ApproximatelyFillsZone(current, zoneTarget))
+        {
+            return zoneTarget;
+        }
+
+        var style = NativeMethods.GetWindowStyle(hwnd, NativeMethods.GWL_STYLE);
+        if ((style & NativeMethods.WS_THICKFRAME) != 0)
+        {
+            return zoneTarget;
+        }
+
+        return CenterSizeWithin(current, zoneTarget);
+    }
+
+    /// <summary>
+    /// Soft-place into <paramref name="zoneTarget"/>. Probes size at the current origin first so
+    /// fixed-size apps animate once to a centered rect instead of jumping to the zone corner then recentering.
+    /// </summary>
+    private bool TryPlaceInZoneOrCenterIfConstrained(IntPtr hwnd, RegionRect zoneTarget)
+    {
+        if (!WindowPlacement.TryGetVisibleBounds(hwnd, out var current))
+        {
+            return false;
+        }
+
+        _placementUndoSuppressDepth++;
+        bool placed;
+        try
+        {
+            // Size-probe in place (zone W×H at current X/Y). Ground truth for min/max track limits.
+            var probeTarget = new RegionRect(current.X, current.Y, zoneTarget.Width, zoneTarget.Height);
+            if (!Place(
+                    hwnd,
+                    probeTarget,
+                    animate: false,
+                    cornerStyle: LatchedCornerStyle.Preserve,
+                    requireExactBounds: false,
+                    recordUndo: false))
+            {
+                return false;
+            }
+
+            if (!WindowPlacement.TryGetVisibleBounds(hwnd, out var probed))
+            {
+                return false;
+            }
+
+            if (ApproximatelyFillsZone(probed, zoneTarget))
+            {
+                placed = Place(
+                    hwnd,
+                    zoneTarget,
+                    animate: true,
+                    cornerStyle: LatchedCornerStyle.Square,
+                    recordUndo: false);
+            }
+            else
+            {
+                var centered = CenterSizeWithin(probed, zoneTarget);
+                placed = Place(
+                    hwnd,
+                    centered,
+                    animate: true,
+                    cornerStyle: LatchedCornerStyle.Preserve,
+                    recordUndo: false);
+            }
+        }
+        finally
+        {
+            _placementUndoSuppressDepth = Math.Max(0, _placementUndoSuppressDepth - 1);
+        }
+
+        if (placed)
+        {
+            RememberPlacementForUndo(hwnd, current);
+        }
+
+        return placed;
+    }
+
+    /// <summary>Push current visible bounds so a later Latch placement can be undone.</summary>
+    public void RememberPlacementForUndo(IntPtr hwnd, RegionRect? beforeVisible = null)
+    {
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        if (hwnd == IntPtr.Zero || _placementUndoSuppressDepth > 0)
+        {
+            return;
+        }
+
+        if (beforeVisible is null)
+        {
+            if (!WindowPlacement.TryGetVisibleBounds(hwnd, out var visible))
+            {
+                return;
+            }
+
+            beforeVisible = visible;
+        }
+
+        lock (_stateGate)
+        {
+            _placementUndoStack.Add(new PlacementUndoEntry(hwnd, beforeVisible.Value));
+            while (_placementUndoStack.Count > MaxPlacementUndoEntries)
+            {
+                _placementUndoStack.RemoveAt(0);
+            }
+        }
+    }
+
+    public bool TryUndoLastPlacement()
+    {
+        while (true)
+        {
+            PlacementUndoEntry entry;
+            lock (_stateGate)
+            {
+                if (_placementUndoStack.Count == 0)
+                {
+                    return false;
+                }
+
+                entry = _placementUndoStack[^1];
+                _placementUndoStack.RemoveAt(_placementUndoStack.Count - 1);
+            }
+
+            if (!NativeMethods.IsWindow(entry.Hwnd))
+            {
+                continue;
+            }
+
+            _placementUndoSuppressDepth++;
+            try
+            {
+                return Place(
+                    entry.Hwnd,
+                    entry.BeforeVisibleBounds,
+                    animate: true,
+                    recordPreLatch: false,
+                    cornerStyle: LatchedCornerStyle.Preserve,
+                    requireExactBounds: false,
+                    recordUndo: false);
+            }
+            finally
+            {
+                _placementUndoSuppressDepth = Math.Max(0, _placementUndoSuppressDepth - 1);
+            }
+        }
+    }
+
+    private bool TryResolveZonePlacement(
+        IntPtr hwnd,
+        int zoneIndex,
+        MonitorInfoDto? monitorOverride,
+        out RegionRect zoneTarget)
+    {
+        zoneTarget = default;
+        var monitor = monitorOverride ?? monitors.FromWindow(hwnd) ?? monitors.FromCursor();
+        if (monitor is null)
+        {
+            return false;
+        }
+
+        var mode = BorderlessForceService.LooksSoftResistant(hwnd)
+            ? PlacementMode.FullMonitor
+            : PlacementMode.WorkArea;
+        var area = mode == PlacementMode.FullMonitor ? monitor.Bounds : monitor.WorkArea;
+        var layout = layouts.GetActive(monitor.Key, area);
+        var leaves = RegionGeometry.Flatten(layout, area);
+        if (leaves.Count == 0)
+        {
+            return false;
+        }
+
+        var clamped = Math.Clamp(zoneIndex, 0, leaves.Count - 1);
+        zoneTarget = RegionGeometry.ApplyGap(
+            leaves[clamped],
+            mode == PlacementMode.FullMonitor ? 0 : config.General.ZoneGapPx);
+        return zoneTarget.Width > 0 && zoneTarget.Height > 0;
+    }
+
+    private static bool ApproximatelyFillsZone(
+        RegionRect placed,
+        RegionRect zone,
+        double tolerancePx = 24)
+    {
+        return Math.Abs(placed.Width - zone.Width) <= tolerancePx
+               && Math.Abs(placed.Height - zone.Height) <= tolerancePx;
+    }
+
+    private static RegionRect CenterSizeWithin(RegionRect sized, RegionRect container)
+    {
+        var width = Math.Min(sized.Width, container.Width);
+        var height = Math.Min(sized.Height, container.Height);
+        return new RegionRect(
+            container.X + ((container.Width - width) / 2),
+            container.Y + ((container.Height - height) / 2),
+            width,
+            height);
+    }
+
+    public bool TryCenterFocused(IntPtr fallbackExternalHwnd = default)
+    {
+        var hwnd = ResolveTargetHwnd(fallbackExternalHwnd);
+        if (hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        var monitor = monitors.FromWindow(hwnd) ?? monitors.FromCursor();
+        if (monitor is null)
+        {
+            return false;
+        }
+
+        var resistant = BorderlessForceService.LooksSoftResistant(hwnd);
+        var area = resistant ? monitor.Bounds : monitor.WorkArea;
+        var layout = layouts.GetActive(monitor.Key, area);
+        var leaves = RegionGeometry.Flatten(layout, area);
+        RegionRect targetArea = area;
+        if (leaves.Count > 0 && WindowPlacement.TryGetCenter(hwnd, out var cx, out var cy))
+        {
+            var zone = ZoneNavigation.IndexContainingPoint(leaves, cx, cy);
+            if (zone >= 0)
+            {
+                targetArea = leaves[zone];
+            }
+        }
+
+        if (!WindowPlacement.TryGetVisibleBounds(hwnd, out var current))
+        {
+            return false;
+        }
+
+        var gap = resistant ? 0 : config.General.ZoneGapPx;
+        var container = RegionGeometry.ApplyGap(targetArea, gap);
+        var width = Math.Min(current.Width, container.Width);
+        var height = Math.Min(current.Height, container.Height);
+        var centered = new RegionRect(
+            container.X + (container.Width - width) / 2,
+            container.Y + (container.Height - height) / 2,
+            width,
+            height);
+        // Centered in the zone — keep the window's default/rounded corners.
+        return Place(hwnd, centered, cornerStyle: LatchedCornerStyle.Preserve);
+    }
+
+    public bool TryExpandFocused(BorderlessForceService borderless, IntPtr fallbackExternalHwnd = default)
+    {
+        if (!TryResolveFocusedZoneContext(fallbackExternalHwnd, out var hwnd, out var monitor, out var leaves, out var fromIndex, out _))
+        {
+            return false;
+        }
+
+        var neighbor = ZoneNavigation.FindBestSeamNeighborIndex(leaves, fromIndex);
+        if (neighbor < 0)
+        {
+            return false;
+        }
+
+        var union = ZoneNavigation.Union(leaves[fromIndex], leaves[neighbor]);
+        return TrySnapOrForceToRegionRect(hwnd, union, borderless, monitor);
+    }
+
+    public bool TryContractFocused(BorderlessForceService borderless, IntPtr fallbackExternalHwnd = default)
+    {
+        if (!TryResolveFocusedZoneContext(fallbackExternalHwnd, out var hwnd, out var monitor, out var leaves, out var fromIndex, out var currentBounds))
+        {
+            return false;
+        }
+
+        var covered = ZoneNavigation.IndicesCoveredByBounds(leaves, currentBounds);
+        if (covered.Count <= 1)
+        {
+            // Already a single zone — nothing to contract.
+            return TrySnapOrForceToZoneIndex(hwnd, fromIndex, borderless, monitor);
+        }
+
+        // Shrink to the leaf containing the window center.
+        return TrySnapOrForceToZoneIndex(hwnd, fromIndex, borderless, monitor);
+    }
+
+    public bool TrySwapWithNeighbor(BorderlessForceService borderless, IntPtr fallbackExternalHwnd = default)
+    {
+        if (!TryResolveFocusedZoneContext(fallbackExternalHwnd, out var hwnd, out var monitor, out var leaves, out var fromIndex, out _))
+        {
+            return false;
+        }
+
+        var neighbor = ZoneNavigation.FindBestSeamNeighborIndex(leaves, fromIndex);
+        if (neighbor < 0)
+        {
+            return false;
+        }
+
+        var other = FindWindowInZone(monitor, leaves, neighbor, exclude: hwnd);
+        if (other == IntPtr.Zero)
+        {
+            return TrySnapOrForceToZoneIndex(hwnd, neighbor, borderless, monitor);
+        }
+
+        var fromRect = leaves[fromIndex];
+        var toRect = leaves[neighbor];
+        var movedOther = TrySnapOrForceToRegionRect(other, fromRect, borderless, monitor);
+        var movedSelf = TrySnapOrForceToRegionRect(hwnd, toRect, borderless, monitor);
+        return movedSelf || movedOther;
+    }
+
+    public bool TryCycleFocusInZone(IntPtr fallbackExternalHwnd = default)
+    {
+        if (!TryResolveFocusedZoneContext(fallbackExternalHwnd, out var hwnd, out var monitor, out var leaves, out var fromIndex, out _))
+        {
+            return false;
+        }
+
+        var occupants = new List<IntPtr>();
+        foreach (var info in GetOpenSnappableWindows())
+        {
+            if (info.Monitor is null
+                || !string.Equals(info.Monitor.Key, monitor.Key, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!WindowPlacement.TryGetCenter(info.Hwnd, out var cx, out var cy))
+            {
+                continue;
+            }
+
+            if (ZoneNavigation.IndexContainingPoint(leaves, cx, cy) == fromIndex)
+            {
+                occupants.Add(info.Hwnd);
+            }
+        }
+
+        if (occupants.Count <= 1)
+        {
+            return false;
+        }
+
+        var idx = occupants.FindIndex(h => h == hwnd);
+        var next = occupants[(idx + 1 + occupants.Count) % occupants.Count];
+        NativeMethods.SetForegroundWindow(next);
+        return true;
+    }
+
+    public bool TryThrowToMonitor(int direction, BorderlessForceService borderless, IntPtr fallbackExternalHwnd = default)
+    {
+        var hwnd = ResolveTargetHwnd(fallbackExternalHwnd);
+        if (hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        var all = monitors.GetMonitors()
+            .OrderBy(m => m.Bounds.X)
+            .ThenBy(m => m.Bounds.Y)
+            .ToList();
+        if (all.Count < 2)
+        {
+            return false;
+        }
+
+        var current = monitors.FromWindow(hwnd) ?? monitors.FromCursor();
+        if (current is null)
+        {
+            return false;
+        }
+
+        var curIdx = all.FindIndex(m => string.Equals(m.Key, current.Key, StringComparison.OrdinalIgnoreCase));
+        if (curIdx < 0)
+        {
+            curIdx = 0;
+        }
+
+        var step = direction < 0 ? -1 : 1;
+        var nextIdx = (curIdx + step + all.Count) % all.Count;
+        var targetMonitor = all[nextIdx];
+
+        var resistant = BorderlessForceService.LooksSoftResistant(hwnd);
+        var fromArea = resistant ? current.Bounds : current.WorkArea;
+        var toArea = resistant ? targetMonitor.Bounds : targetMonitor.WorkArea;
+        var fromLeaves = RegionGeometry.Flatten(layouts.GetActive(current.Key, fromArea), fromArea);
+        var toLeaves = RegionGeometry.Flatten(layouts.GetActive(targetMonitor.Key, toArea), toArea);
+
+        var zoneIndex = 0;
+        if (fromLeaves.Count > 0 && WindowPlacement.TryGetCenter(hwnd, out var cx, out var cy))
+        {
+            var found = ZoneNavigation.IndexContainingPoint(fromLeaves, cx, cy);
+            if (found >= 0)
+            {
+                zoneIndex = found;
+            }
+        }
+
+        if (toLeaves.Count == 0)
+        {
+            return Place(hwnd, toArea);
+        }
+
+        var clamped = Math.Clamp(zoneIndex, 0, toLeaves.Count - 1);
+        return TrySnapOrForceToZoneIndex(hwnd, clamped, borderless, targetMonitor);
+    }
+
+    public int TryTileAllOnMonitor(MonitorInfoDto? targetMonitor, BorderlessForceService borderless)
+    {
+        var monitor = targetMonitor ?? monitors.FromCursor() ?? monitors.GetMonitors().FirstOrDefault();
+        if (monitor is null)
+        {
+            return 0;
+        }
+
+        var area = monitor.WorkArea;
+        var layout = layouts.GetActive(monitor.Key, area);
+        var leaves = RegionGeometry.Flatten(layout, area);
+        if (leaves.Count == 0)
+        {
+            return 0;
+        }
+
+        var windows = GetOpenSnappableWindows()
+            .Where(w => w.Monitor is not null
+                        && string.Equals(w.Monitor.Key, monitor.Key, StringComparison.OrdinalIgnoreCase)
+                        && !IsLatchMainWindow(w.Hwnd))
+            .Take(leaves.Count)
+            .ToList();
+
+        var placed = 0;
+        for (var i = 0; i < windows.Count; i++)
+        {
+            if (TrySnapOrForceToZoneIndex(windows[i].Hwnd, i, borderless, monitor))
+            {
+                placed++;
+            }
+        }
+
+        return placed;
+    }
+
+    public bool TryToggleAlwaysOnTop(IntPtr fallbackExternalHwnd = default)
+    {
+        var hwnd = ResolveTargetHwnd(fallbackExternalHwnd);
+        if (hwnd == IntPtr.Zero || IsLatchMainWindow(hwnd))
+        {
+            return false;
+        }
+
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        var ex = NativeMethods.GetWindowStyle(hwnd, NativeMethods.GWL_EXSTYLE);
+        var isTop = (ex & NativeMethods.WS_EX_TOPMOST) != 0;
+        var insertAfter = (IntPtr)(isTop ? NativeMethods.HWND_NOTOPMOST : NativeMethods.HWND_TOPMOST);
+        return NativeMethods.SetWindowPos(
+            hwnd,
+            insertAfter,
+            0,
+            0,
+            0,
+            0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+    }
+
+    public bool TryAdjustOpacity(int delta, IntPtr fallbackExternalHwnd = default)
+    {
+        var hwnd = ResolveTargetHwnd(fallbackExternalHwnd);
+        if (hwnd == IntPtr.Zero || IsLatchMainWindow(hwnd))
+        {
+            return false;
+        }
+
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        var ex = NativeMethods.GetWindowStyle(hwnd, NativeMethods.GWL_EXSTYLE);
+        if ((ex & NativeMethods.WS_EX_LAYERED) == 0)
+        {
+            NativeMethods.SetWindowStyle(hwnd, NativeMethods.GWL_EXSTYLE, ex | NativeMethods.WS_EX_LAYERED);
+        }
+
+        byte alpha = 255;
+        if (NativeMethods.GetLayeredWindowAttributes(hwnd, out _, out var current, out var flags)
+            && (flags & NativeMethods.LWA_ALPHA) != 0)
+        {
+            alpha = current;
+        }
+
+        var next = Math.Clamp(alpha + delta, 40, 255);
+        return NativeMethods.SetLayeredWindowAttributes(hwnd, 0, (byte)next, NativeMethods.LWA_ALPHA);
+    }
+
+    private bool TryResolveFocusedZoneContext(
+        IntPtr fallbackExternalHwnd,
+        out IntPtr hwnd,
+        out MonitorInfoDto monitor,
+        out IReadOnlyList<RegionRect> leaves,
+        out int fromIndex,
+        out RegionRect currentBounds)
+    {
+        hwnd = ResolveTargetHwnd(fallbackExternalHwnd);
+        monitor = null!;
+        leaves = Array.Empty<RegionRect>();
+        fromIndex = -1;
+        currentBounds = default;
+        if (hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        hwnd = WindowPlacement.GetRoot(hwnd);
+        var mon = monitors.FromWindow(hwnd) ?? monitors.FromCursor();
+        if (mon is null)
+        {
+            return false;
+        }
+
+        monitor = mon;
+        var resistant = BorderlessForceService.LooksSoftResistant(hwnd);
+        var area = resistant ? monitor.Bounds : monitor.WorkArea;
+        var layout = layouts.GetActive(monitor.Key, area);
+        leaves = RegionGeometry.Flatten(layout, area);
+        if (leaves.Count == 0)
+        {
+            return false;
+        }
+
+        if (!WindowPlacement.TryGetVisibleBounds(hwnd, out currentBounds))
+        {
+            currentBounds = area;
+        }
+
+        if (WindowPlacement.TryGetCenter(hwnd, out var cx, out var cy))
+        {
+            fromIndex = ZoneNavigation.IndexContainingPoint(leaves, cx, cy);
+        }
+
+        if (fromIndex < 0)
+        {
+            fromIndex = 0;
+        }
+
+        return true;
+    }
+
+    private IntPtr FindWindowInZone(
+        MonitorInfoDto monitor,
+        IReadOnlyList<RegionRect> leaves,
+        int zoneIndex,
+        IntPtr exclude)
+    {
+        foreach (var info in GetOpenSnappableWindows())
+        {
+            if (info.Hwnd == exclude
+                || info.Monitor is null
+                || !string.Equals(info.Monitor.Key, monitor.Key, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!WindowPlacement.TryGetCenter(info.Hwnd, out var cx, out var cy))
+            {
+                continue;
+            }
+
+            if (ZoneNavigation.IndexContainingPoint(leaves, cx, cy) == zoneIndex)
+            {
+                return info.Hwnd;
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
     public bool TrySnapMaximizedWindow(IntPtr hwnd)
     {
         if (!config.General.SnapOnMaximize)
@@ -739,8 +1665,9 @@ public sealed class WindowSnapper(
             return false;
         }
 
-        // Hold Shift while clicking Maximize to do a normal full-monitor maximize.
-        if (NativeMethods.IsKeyDown(NativeMethods.VK_SHIFT))
+        // Hold Alt while maximizing for a normal full-monitor maximize.
+        // (Shift is the default drag-to-snap chord — do not reuse it as the escape.)
+        if (NativeMethods.IsKeyDown(NativeMethods.VK_MENU))
         {
             return false;
         }
@@ -813,11 +1740,27 @@ public sealed class WindowSnapper(
         return Place(hwnd, target);
     }
 
-    public bool Place(IntPtr hwnd, RegionRect visibleTarget, bool animate = true, bool recordPreLatch = true)
+    public bool Place(
+        IntPtr hwnd,
+        RegionRect visibleTarget,
+        bool animate = true,
+        bool recordPreLatch = true,
+        LatchedCornerStyle cornerStyle = LatchedCornerStyle.Square,
+        bool requireExactBounds = true,
+        bool recordUndo = true)
     {
         if (hwnd == IntPtr.Zero || visibleTarget.Width <= 0 || visibleTarget.Height <= 0)
         {
             return false;
+        }
+
+        RegionRect? undoBefore = null;
+        if (recordUndo
+            && _placementUndoSuppressDepth == 0
+            && WindowPlacement.TryGetVisibleBounds(hwnd, out var beforeBounds)
+            && !WindowPlacement.RectApproximatelyEquals(beforeBounds, visibleTarget, tolerance: 8))
+        {
+            undoBefore = beforeBounds;
         }
 
         var createdPreLatch = recordPreLatch && CapturePreLatchIfNeeded(hwnd);
@@ -861,7 +1804,9 @@ public sealed class WindowSnapper(
 
         // Soft path: treat "SetWindowPos returned true but bounds did not move" as failure
         // so callers can escalate to Force Borderless (Marvel Rivals / Unreal Shipping, etc.).
-        if (!animate
+        // Callers that handle size-locked windows themselves pass requireExactBounds: false.
+        if (requireExactBounds
+            && !animate
             && WindowPlacement.TryGetVisibleBounds(hwnd, out var visible)
             && !WindowPlacement.RectApproximatelyEquals(visible, visibleTarget, tolerance: 8))
         {
@@ -873,7 +1818,27 @@ public sealed class WindowSnapper(
             return false;
         }
 
+        if (HasPreLatchState(hwnd))
+        {
+            SyncLatchedCornerStyle(hwnd, cornerStyle);
+        }
+
+        if (undoBefore is { } before)
+        {
+            RememberPlacementForUndo(hwnd, before);
+        }
+
         return true;
+    }
+
+    private static void RestoreCornerPreference(IntPtr hwnd, PreLatchState state)
+    {
+        if (!state.HasSavedCornerPreference || hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
+        {
+            return;
+        }
+
+        WindowCornerPreference.TrySet(hwnd, state.OriginalCornerPreference);
     }
 
     public IReadOnlyList<OpenWindowInfo> GetOpenSnappableWindows()
@@ -995,6 +1960,8 @@ public sealed class WindowSnapper(
 
     private sealed record PendingPreDragSnapshot(RegionRect VisibleBounds, uint Dpi);
 
+    private sealed record PlacementUndoEntry(IntPtr Hwnd, RegionRect BeforeVisibleBounds);
+
     private sealed class PreLatchState
     {
         public required IntPtr Hwnd { get; init; }
@@ -1008,5 +1975,9 @@ public sealed class WindowSnapper(
         public int OriginalStyle { get; set; }
 
         public int OriginalExStyle { get; set; }
+
+        public bool HasSavedCornerPreference { get; set; }
+
+        public int OriginalCornerPreference { get; set; }
     }
 }

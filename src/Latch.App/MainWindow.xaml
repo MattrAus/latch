@@ -7,21 +7,22 @@
         Width="1080"
         MinHeight="360"
         MinWidth="420"
-        Background="#191919"
+        Background="Transparent"
         WindowStartupLocation="CenterScreen"
         StateChanged="OnWindowStateChanged"
         SizeChanged="OnWindowSizeChanged"
         DpiChanged="OnWindowDpiChanged"
         Activated="OnWindowActivated"
+        Deactivated="OnWindowDeactivated"
         Closing="OnClosing">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
                       ResizeBorderThickness="6"
-                      GlassFrameThickness="1"
+                      GlassFrameThickness="-1"
                       CornerRadius="0"
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
-    <Grid x:Name="RootGrid" Background="#191919">
+    <Grid x:Name="RootGrid" Background="Transparent">
         <wv2:WebView2 x:Name="DashboardWebView" />
     </Grid>
 </Window>

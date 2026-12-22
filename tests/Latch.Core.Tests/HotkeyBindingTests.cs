@@ -74,4 +74,15 @@ public class HotkeyBindingTests
         Assert.Equal("Unlatch window / stop borderless pin", unpin!.Label);
         Assert.Equal("Alt+Win+U", HotkeyCatalog.FormatDisplay(HotkeyCatalog.DefaultFor("unpin")));
     }
+
+    [Fact]
+    public void HotkeyCatalog_IncludesNewDailyDriverActions()
+    {
+        Assert.Equal("Shift+Alt+Win+C", HotkeyCatalog.FormatDisplay(HotkeyCatalog.DefaultFor("cyclePrevious")));
+        Assert.Equal("Alt+Win+L", HotkeyCatalog.FormatDisplay(HotkeyCatalog.DefaultFor("showLatch")));
+        Assert.Equal("Alt+Win+N", HotkeyCatalog.FormatDisplay(HotkeyCatalog.DefaultFor("center")));
+        Assert.Equal("Alt+Win+T", HotkeyCatalog.FormatDisplay(HotkeyCatalog.DefaultFor("tileAll")));
+        Assert.NotNull(HotkeyCatalog.Find("aspect"));
+        Assert.True(HotkeyCatalog.Find("aspect")!.ShowInUi);
+    }
 }

@@ -1,7 +1,11 @@
-# Local Velopack packaging (no GitHub upload). Requires: .NET 9 SDK, pnpm, vpk 1.2.161
+﻿# Local Velopack packaging (no GitHub upload). Requires: .NET 9 SDK, pnpm, vpk 1.2.161
 # Default version matches Latch.App.csproj (0.x pre-release until 1.0).
+# Use -Configuration Debug for a private-repo update test build (reads LATCH_GITHUB_TOKEN
+# from %AppData%\Latch\.env.development — never baked into the package).
 param(
-    [string] $Version = "0.1.1",
+    [string] $Version = "0.1.3",
+    [ValidateSet("Release", "Debug")]
+    [string] $Configuration = "Release",
     [string] $TelemetryUrl = "https://latch-telemetry.mtr.gg/v1/event",
     [string] $OutputDir = "publish",
     [string] $PackId = "Latch",
@@ -24,10 +28,10 @@ pnpm build
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "pnpm build failed with exit code $LASTEXITCODE" }
 Pop-Location
 
-Write-Host "Publishing Latch.App $Version..."
+Write-Host "Publishing Latch.App $Version ($Configuration)..."
 $publishArgs = @(
     'publish', 'src/Latch.App/Latch.App.csproj',
-    '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+    '-c', $Configuration, '-r', 'win-x64', '--self-contained', 'true',
     '-o', $OutputDir,
     "-p:Version=$Version",
     "-p:InformationalVersion=$Version"
@@ -35,8 +39,15 @@ $publishArgs = @(
 if ($TelemetryUrl) {
     $publishArgs += "-p:LatchTelemetryUrl=$TelemetryUrl"
 }
+if ($env:LATCH_TELEMETRY_INGEST_TOKEN) {
+    $publishArgs += "-p:LatchTelemetryIngestToken=$($env:LATCH_TELEMETRY_INGEST_TOKEN)"
+}
 & dotnet @publishArgs
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+
+if ($Configuration -eq "Debug") {
+    Write-Host "Debug pack: private updates use %AppData%\Latch\.env.development (LATCH_GITHUB_TOKEN)."
+}
 
 Write-Host "Packing with Velopack..."
 .\build\get-release-notes.ps1 -Version $Version -OutputPath ".tmp-release-notes.md" | Out-Null

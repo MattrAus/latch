@@ -23,18 +23,35 @@ public static class HotkeyCatalog
         int DefaultVirtualKey,
         string Label,
         string Group,
-        bool ShowInUi = true);
+        bool ShowInUi = true,
+        int? DefaultModifiersOverride = null);
 
     private static readonly ActionDef[] AllActions =
     [
         new("snap", 3, 0x53, "Snap active window to zone under cursor", "snap"),
         new("highlight", 1, 0x48, "Flash numbered zones on screen", "layouts"),
-        new("cycle", 2, 0x43, "Cycle saved layout presets", "layouts"),
+        new("cycle", 2, 0x43, "Cycle next layout preset", "layouts"),
+        new("cyclePrevious", 9, 0x43, "Cycle previous layout preset", "layouts",
+            DefaultModifiersOverride: ModAlt | ModWin | ModShift | ModNoRepeat),
         new("editRegions", 8, 0x45, "Open the full-screen zone editor", "layouts"),
-        new("aspect", 4, 0x41, "Apply aspect-aware column layout", "layouts", ShowInUi: false),
-        new("forceBorderless", 5, 0x42, "Force borderless into zone for 15 seconds", "force"),
+        new("aspect", 4, 0x41, "Apply aspect-aware column layout", "layouts"),
+        new("center", 10, 0x4E, "Center window in zone (or on monitor)", "snap"),
+        new("expand", 11, 0xDB, "Expand window into neighboring zone", "snap"), // [
+        new("contract", 12, 0xDD, "Contract window toward current zone", "snap"), // ]
+        new("swap", 13, 0xDC, "Swap with window in neighboring zone", "snap"), // \
+        new("zoneCycle", 14, 0x09, "Cycle focus among windows in the same zone", "snap"), // Tab
+        new("monitorNext", 15, 0x4D, "Move window to next monitor", "snap"),
+        new("monitorPrev", 16, 0x4D, "Move window to previous monitor", "snap",
+            DefaultModifiersOverride: ModAlt | ModWin | ModShift | ModNoRepeat),
+        new("showLatch", 17, 0x4C, "Show / focus the Latch studio window", "layouts"),
+        new("tileAll", 18, 0x54, "Tile open windows into active layout zones", "layouts"),
+        new("forceBorderless", 5, 0x42, "Force borderless into zone (pin while open)", "force"),
         new("pinToggle", 7, 0x50, "Toggle continuous borderless pin", "force"),
         new("unpin", 6, 0x55, "Unlatch window / stop borderless pin", "force"),
+        new("alwaysOnTop", 19, 0x4F, "Toggle always-on-top for focused window", "force"),
+        new("opacityDown", 20, 0xBD, "Decrease focused window opacity", "force"), // -
+        new("opacityUp", 21, 0xBB, "Increase focused window opacity", "force"), // =
+        new("snapUndo", 22, 0x5A, "Undo last snap", "snap"), // Z
         new("zone1", 101, 0x31, "Send active window to zone 1", "snap"),
         new("zone2", 102, 0x32, "Send active window to zone 2", "snap"),
         new("zone3", 103, 0x33, "Send active window to zone 3", "snap"),
@@ -57,7 +74,7 @@ public static class HotkeyCatalog
             ?? throw new ArgumentException($"Unknown shortcut action: {actionId}", nameof(actionId));
         return new HotkeyBindingDto
         {
-            Modifiers = DefaultModifiers,
+            Modifiers = def.DefaultModifiersOverride ?? DefaultModifiers,
             VirtualKey = def.DefaultVirtualKey,
         };
     }

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Latch.App.Native;
+using Latch.Core.Config;
 using Latch.Core.Layout;
 using Latch.Core.Recipes;
 
@@ -58,9 +59,7 @@ public sealed class TelemetryService : IDisposable
     public string DefaultEndpointUrl => ReadMetadata("LatchTelemetryUrl") ?? "";
 
     public string EffectiveEndpointUrl =>
-        string.IsNullOrWhiteSpace(_config.Telemetry.EndpointUrl)
-            ? DefaultEndpointUrl
-            : _config.Telemetry.EndpointUrl!.Trim();
+        TelemetryEndpointPolicy.Resolve(_config.Telemetry.EndpointUrl, DefaultEndpointUrl);
 
     public void SetConsent(bool enabled)
     {
@@ -195,10 +194,7 @@ public sealed class TelemetryService : IDisposable
         CancellationToken cancellationToken = default)
     {
         var endpoint = EffectiveEndpointUrl;
-        if (string.IsNullOrWhiteSpace(endpoint)
-            || (!endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                && !endpoint.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase)
-                && !endpoint.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)))
+        if (!TelemetryEndpointPolicy.IsAllowed(endpoint, DefaultEndpointUrl))
         {
             return false;
         }
@@ -213,6 +209,11 @@ public sealed class TelemetryService : IDisposable
             };
             request.Headers.TryAddWithoutValidation("User-Agent", $"Latch/{ResolveAppVersion()}");
             request.Headers.TryAddWithoutValidation("X-Latch-Client", "1");
+            var ingestToken = ReadMetadata("LatchTelemetryIngestToken");
+            if (!string.IsNullOrWhiteSpace(ingestToken))
+            {
+                request.Headers.TryAddWithoutValidation("X-Latch-Ingest-Token", ingestToken);
+            }
             using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             return response.IsSuccessStatusCode;
         }
@@ -247,7 +248,8 @@ public sealed class TelemetryService : IDisposable
             primaryAspect = aspectBucket,
             settings = new
             {
-                shiftDragSnap = g.ShiftDragSnap,
+                dragSnapEnabled = g.DragSnapEnabled,
+                dragSnapModifiers = g.DragSnapModifiers,
                 snapOnMaximize = g.SnapOnMaximize,
                 captionSnapFlyout = g.CaptionSnapFlyout,
                 animateWindowSnap = g.AnimateWindowSnap,

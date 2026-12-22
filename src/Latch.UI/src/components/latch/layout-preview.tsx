@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Gamepad2Icon, LayersIcon, SparklesIcon } from "lucide-react"
+import {
+  ChevronDownIcon,
+  Gamepad2Icon,
+  LayersIcon,
+  SparklesIcon,
+} from "lucide-react"
 import { motion } from "motion/react"
 import { AppIconBadge } from "@/components/latch/app-icon"
+import { Switch } from "@/components/ui/switch"
 import type {
   MonitorDto,
   PresetBoxDto,
@@ -18,6 +24,76 @@ export function sortMonitorsSpatially(monitors: MonitorDto[]): MonitorDto[] {
     if (ax !== bx) return ax - bx
     return (a.y ?? 0) - (b.y ?? 0)
   })
+}
+
+export function monitorBoundsSize(monitor: MonitorDto): {
+  width: number
+  height: number
+} {
+  return {
+    width: Math.max(1, monitor.boundsWidth ?? monitor.width),
+    height: Math.max(1, monitor.boundsHeight ?? monitor.height),
+  }
+}
+
+export interface MonitorPlacement {
+  key: string
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+export interface DesktopArrangement {
+  canvasWidth: number
+  canvasHeight: number
+  placements: MonitorPlacement[]
+}
+
+/** Fit all monitors into a box using real desktop origins — like Windows Display Settings. */
+export function arrangeMonitorsLikeWindows(
+  monitors: MonitorDto[],
+  maxWidth: number,
+  maxHeight: number
+): DesktopArrangement {
+  if (monitors.length === 0) {
+    return { canvasWidth: 0, canvasHeight: 0, placements: [] }
+  }
+
+  const rects = monitors.map((m) => {
+    const size = monitorBoundsSize(m)
+    return {
+      key: m.key,
+      x: m.x ?? (m.isPrimary ? 0 : 0),
+      y: m.y ?? 0,
+      w: size.width,
+      h: size.height,
+    }
+  })
+
+  const minX = Math.min(...rects.map((r) => r.x))
+  const minY = Math.min(...rects.map((r) => r.y))
+  const maxX = Math.max(...rects.map((r) => r.x + r.w))
+  const maxY = Math.max(...rects.map((r) => r.y + r.h))
+  const worldW = Math.max(1, maxX - minX)
+  const worldH = Math.max(1, maxY - minY)
+
+  const scale = Math.min(
+    Math.max(40, maxWidth) / worldW,
+    Math.max(40, maxHeight) / worldH
+  )
+
+  return {
+    canvasWidth: Math.max(1, Math.round(worldW * scale)),
+    canvasHeight: Math.max(1, Math.round(worldH * scale)),
+    placements: rects.map((r) => ({
+      key: r.key,
+      left: Math.round((r.x - minX) * scale),
+      top: Math.round((r.y - minY) * scale),
+      width: Math.max(24, Math.round(r.w * scale)),
+      height: Math.max(18, Math.round(r.h * scale)),
+    })),
+  }
 }
 
 export function clampDisplayAspect(
@@ -133,6 +209,8 @@ interface RuleDisplayStageProps {
   selectedAppName: string
   selectedAppIconUrl?: string | null
   selectedExeName: string
+  restoreOnClose?: boolean
+  onRestoreOnCloseChange?: (value: boolean) => void
 }
 
 export function RuleDisplayStage({
@@ -148,12 +226,15 @@ export function RuleDisplayStage({
   selectedAppName,
   selectedAppIconUrl,
   selectedExeName,
+  restoreOnClose = true,
+  onRestoreOnCloseChange,
 }: RuleDisplayStageProps) {
   const stageWellRef = useRef<HTMLDivElement | null>(null)
   const [wellWidth, setWellWidth] = useState<number>(420)
   const [viewportHeight, setViewportHeight] = useState<number>(() =>
     typeof window !== "undefined" ? window.innerHeight : 740
   )
+  const [layoutPickerOpen, setLayoutPickerOpen] = useState(false)
 
   useEffect(() => {
     const el = stageWellRef.current
@@ -369,7 +450,7 @@ export function RuleDisplayStage({
 
         {/* Zone Placement Mode Pill */}
         {!isLayoutOnly ? (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() =>
@@ -591,80 +672,141 @@ export function RuleDisplayStage({
         </p>
       </div>
 
-      {/* Directly Attached Container-Responsive Visual Layout Grid */}
-      <div className="@container/rule-presets border-t border-border/75 bg-card/80 px-3 py-2">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            Switch Layout When Opened
-          </span>
-          <span className="truncate text-[11px] font-medium text-primary">
-            {presetName === "__keep__"
-              ? `Keep current (${previewMonitor.activeLayoutName})`
-              : presetName}
-          </span>
-        </div>
-
-        <div className="grid max-h-[78px] grid-cols-2 gap-1.5 overflow-y-auto overscroll-contain pr-0.5 [scrollbar-width:thin] @[640px]/rule-presets:grid-cols-3">
-          <button
-            type="button"
-            onClick={() => onPresetNameChange("__keep__")}
-            title={`Keep active layout (${previewMonitor.activeLayoutName})`}
-            className={cn(
-              "group/preset flex items-center gap-2 rounded-md border px-2 py-1 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+      {/* Layout picker — collapsed by default, expand to change */}
+      <div className="@container/rule-presets border-t border-border/75 bg-card/80">
+        <button
+          type="button"
+          onClick={() => setLayoutPickerOpen((open) => !open)}
+          aria-expanded={layoutPickerOpen}
+          className="flex w-full items-center gap-2 px-3 py-2 text-left outline-none transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+        >
+          <LayoutMiniThumbnail
+            boxes={
               presetName === "__keep__"
-                ? "border-primary/75 bg-primary/[0.09] text-foreground"
-                : "border-border/80 bg-muted/25 text-muted-foreground hover:border-foreground/20 hover:bg-muted/55 hover:text-foreground"
+                ? keepLayoutBoxes
+                : (selectedPreset?.boxes ?? keepLayoutBoxes)
+            }
+            isActive
+            dashed={presetName === "__keep__"}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+              Layout when opened
+            </p>
+            <p className="truncate text-xs font-semibold text-primary">
+              {presetName === "__keep__"
+                ? `Keep current · ${previewMonitor.activeLayoutName}`
+                : presetName}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+            {layoutPickerOpen ? "Done" : "Change"}
+            <ChevronDownIcon
+              className={cn(
+                "size-3.5 transition-transform duration-200",
+                layoutPickerOpen && "rotate-180"
+              )}
+            />
+          </span>
+        </button>
+
+        {layoutPickerOpen ? (
+          <div className="grid max-h-[96px] grid-cols-2 gap-1.5 overflow-y-auto overscroll-contain border-t border-border/60 px-3 py-2 pr-2.5 [scrollbar-width:thin] @[640px]/rule-presets:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => {
+                onPresetNameChange("__keep__")
+                setLayoutPickerOpen(false)
+              }}
+              title={`Keep active layout (${previewMonitor.activeLayoutName})`}
+              className={cn(
+                "group/preset flex items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                presetName === "__keep__"
+                  ? "border-primary/75 bg-primary/[0.09] text-foreground"
+                  : "border-border/80 bg-muted/25 text-muted-foreground hover:border-foreground/20 hover:bg-muted/55 hover:text-foreground"
+              )}
+            >
+              <LayoutMiniThumbnail
+                boxes={keepLayoutBoxes}
+                isActive={presetName === "__keep__"}
+                dashed
+              />
+              <span className="truncate text-xs font-medium">
+                Keep current layout
+              </span>
+            </button>
+
+            {presets.map((preset) => {
+              const isSelected =
+                presetName !== "__keep__" &&
+                preset.name.toLowerCase() === presetName.toLowerCase()
+
+              return (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => {
+                    onPresetNameChange(preset.name)
+                    if (
+                      targetZoneValue !== "auto" &&
+                      Number(targetZoneValue) >= preset.zoneCount
+                    ) {
+                      onTargetZoneChange(
+                        String(Math.max(0, preset.zoneCount - 1))
+                      )
+                    }
+                    setLayoutPickerOpen(false)
+                  }}
+                  title={`${preset.name} (${preset.zoneCount} zones)`}
+                  className={cn(
+                    "group/preset flex items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    isSelected
+                      ? "border-primary/75 bg-primary/[0.09] text-foreground"
+                      : "border-border/80 bg-muted/25 text-muted-foreground hover:border-foreground/20 hover:bg-muted/55 hover:text-foreground"
+                  )}
+                >
+                  <LayoutMiniThumbnail
+                    boxes={preset.boxes}
+                    isActive={isSelected}
+                  />
+                  <span className="truncate text-xs font-medium">
+                    {preset.name}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
+
+        {onRestoreOnCloseChange ? (
+          <label
+            htmlFor="rule-restore-switch"
+            className={cn(
+              "flex items-center justify-between gap-3 border-t border-border/60 px-3 py-2 transition-colors",
+              presetName === "__keep__"
+                ? "cursor-not-allowed opacity-55"
+                : "cursor-pointer hover:bg-muted/25"
             )}
           >
-            <LayoutMiniThumbnail
-              boxes={keepLayoutBoxes}
-              isActive={presetName === "__keep__"}
-              dashed
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-foreground">
+                Restore layout on exit
+              </p>
+              <p className="truncate text-[11px] text-muted-foreground">
+                {presetName === "__keep__"
+                  ? "Choose a layout above to enable"
+                  : "Switch back when this app closes"}
+              </p>
+            </div>
+            <Switch
+              id="rule-restore-switch"
+              size="sm"
+              disabled={presetName === "__keep__"}
+              checked={presetName !== "__keep__" && restoreOnClose}
+              onCheckedChange={onRestoreOnCloseChange}
             />
-            <span className="truncate text-xs font-medium">
-              Keep current layout
-            </span>
-          </button>
-
-          {presets.map((preset) => {
-            const isSelected =
-              presetName !== "__keep__" &&
-              preset.name.toLowerCase() === presetName.toLowerCase()
-
-            return (
-              <button
-                key={preset.name}
-                type="button"
-                onClick={() => {
-                  onPresetNameChange(preset.name)
-                  if (
-                    targetZoneValue !== "auto" &&
-                    Number(targetZoneValue) >= preset.zoneCount
-                  ) {
-                    onTargetZoneChange(
-                      String(Math.max(0, preset.zoneCount - 1))
-                    )
-                  }
-                }}
-                title={`${preset.name} (${preset.zoneCount} zones)`}
-                className={cn(
-                  "group/preset flex items-center gap-2 rounded-md border px-2 py-1 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                  isSelected
-                    ? "border-primary/75 bg-primary/[0.09] text-foreground"
-                    : "border-border/80 bg-muted/25 text-muted-foreground hover:border-foreground/20 hover:bg-muted/55 hover:text-foreground"
-                )}
-              >
-                <LayoutMiniThumbnail
-                  boxes={preset.boxes}
-                  isActive={isSelected}
-                />
-                <span className="truncate text-xs font-medium">
-                  {preset.name}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+          </label>
+        ) : null}
       </div>
     </div>
   )

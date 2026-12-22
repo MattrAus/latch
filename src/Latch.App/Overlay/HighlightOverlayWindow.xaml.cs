@@ -50,6 +50,11 @@ public partial class HighlightOverlayWindow : Window
     private SolidColorBrush? _activeHighlightStroke;
     private ScaleTransform? _activeHighlightScale;
 
+    private Border? _placementSilhouetteFrame;
+    private SolidColorBrush? _placementSilhouetteFill;
+    private SolidColorBrush? _placementSilhouetteStroke;
+    private RegionRect? _lastPlacementPreviewPhysical;
+
     private Border? _captionCard;
     private SolidColorBrush? _captionFillBrush;
     private SolidColorBrush? _captionStrokeBrush;
@@ -106,6 +111,13 @@ public partial class HighlightOverlayWindow : Window
     }
 
     public string? ActiveMonitorKey { get; private set; }
+
+    /// <summary>
+    /// True when the overlay HWND is shown, not mid-dismiss, and RootHost is actually painted.
+    /// Prefer this over <see cref="Window.IsVisible"/> — animated hide leaves IsVisible true at opacity 0.
+    /// </summary>
+    public bool IsInteractivelyVisible =>
+        IsVisible && !_closingAnimationActive && RootHost.Opacity > 0.01;
 
     /// <summary>
     /// Pre-creates the Win32 HWND on <paramref name="monitorPhysical"/> and builds the zone card visual tree
@@ -170,12 +182,21 @@ public partial class HighlightOverlayWindow : Window
         IReadOnlyList<int>? highlightedZoneIndices = null,
         int gapPx = 0,
         bool animate = true,
-        OverlayVisualMode mode = OverlayVisualMode.Flash)
+        OverlayVisualMode mode = OverlayVisualMode.Flash,
+        RegionRect? placementPreviewPhysical = null)
     {
         _hideTimer.Stop();
         _closeCompleteTimer.Stop();
 
-        var wasVisible = IsVisible && !_closingAnimationActive;
+        // Cancel an in-flight dismiss so the next show cannot inherit RootHost opacity 0.
+        if (_closingAnimationActive)
+        {
+            _closingAnimationActive = false;
+            SetOpacityImmediate(RootHost, 1.0);
+            SetOpacityImmediate(BackdropScrim, 1.0);
+        }
+
+        var wasVisible = IsVisible && !_closingAnimationActive && RootHost.Opacity > 0.01;
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
 
         if (!wasVisible)
@@ -193,28 +214,42 @@ public partial class HighlightOverlayWindow : Window
         var nextTargets = NormalizeTargetIndices(highlightedZoneIndex, highlightedZoneIndices, dipRects.Count);
         var resolvedTitle = ResolveBannerTitle(layout, caption);
 
-        if (!_closingAnimationActive
-            && duration is null
+        if (duration is null
             && !_lastWasTimedFlash
             && CanReuseScene(monitorKey, dipW, dipH, gapPx, mode, resolvedTitle, dipRects))
         {
             TransitionHighlightedZones(nextTargets, animate: wasVisible && animate, forceRefresh: !wasVisible);
-            if (!wasVisible)
+            UpdatePlacementSilhouette(monitorPhysical, placementPreviewPhysical, scaleX, scaleY, animate: false);
+
+            var needsReveal = !wasVisible || RootHost.Opacity < 0.01;
+            if (needsReveal)
             {
                 SetOpacityImmediate(BackdropScrim, 1.0);
                 if (animate)
                 {
                     SetOpacityImmediate(RootHost, 0.0);
-                    Show();
+                    if (!IsVisible)
+                    {
+                        Show();
+                    }
+
                     EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: true, forceZOrder: true);
                     AnimateOpacity(RootHost, 1.0, EntranceDuration, EasingMode.EaseOut);
                 }
                 else
                 {
                     SetOpacityImmediate(RootHost, 1.0);
-                    Show();
+                    if (!IsVisible)
+                    {
+                        Show();
+                    }
+
                     EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: true, forceZOrder: true);
                 }
+            }
+            else
+            {
+                EnsureMonitorPlacement(hwnd, monitorPhysical, showWindow: true, forceZOrder: true);
             }
 
             return;
@@ -239,6 +274,8 @@ public partial class HighlightOverlayWindow : Window
             resolvedTitle,
             mode,
             nextTargets);
+
+        UpdatePlacementSilhouette(monitorPhysical, placementPreviewPhysical, scaleX, scaleY, animate: false);
 
         SetOpacityImmediate(BackdropScrim, 1.0);
         if (animate)
@@ -774,6 +811,19 @@ public partial class HighlightOverlayWindow : Window
 
         RootCanvas.Children.Add(_activeHighlightFrame);
 
+        _placementSilhouetteFill = new SolidColorBrush(_palette.SilhouetteFill);
+        _placementSilhouetteStroke = new SolidColorBrush(_palette.SilhouetteStroke);
+        _placementSilhouetteFrame = new Border
+        {
+            CornerRadius = new CornerRadius(CardCornerRadiusDip),
+            BorderThickness = new Thickness(2.0),
+            Background = _placementSilhouetteFill,
+            BorderBrush = _placementSilhouetteStroke,
+            IsHitTestVisible = false,
+            Opacity = 0.0,
+        };
+        RootCanvas.Children.Add(_placementSilhouetteFrame);
+
         // Top floating header bar matching RegionEditorWindow's TopToolbar (#F2141820, CornerRadius=12, 1px border, Top=18)
         if (!string.IsNullOrWhiteSpace(bannerTitle) && dipW >= 280 && dipH >= 180)
         {
@@ -861,6 +911,60 @@ public partial class HighlightOverlayWindow : Window
         }
 
         _sceneBuilt = true;
+        _lastPlacementPreviewPhysical = null;
+    }
+
+    private void UpdatePlacementSilhouette(
+        RegionRect monitorPhysical,
+        RegionRect? placementPreviewPhysical,
+        double scaleX,
+        double scaleY,
+        bool animate)
+    {
+        if (_placementSilhouetteFrame is null)
+        {
+            return;
+        }
+
+        if (placementPreviewPhysical is not { } preview
+            || preview.Width <= 0
+            || preview.Height <= 0
+            || _renderedMode != OverlayVisualMode.DragHover)
+        {
+            _lastPlacementPreviewPhysical = null;
+            if (animate)
+            {
+                AnimateOpacity(_placementSilhouetteFrame, 0.0, DismissDuration, EasingMode.EaseOut);
+            }
+            else
+            {
+                SetOpacityImmediate(_placementSilhouetteFrame, 0.0);
+            }
+
+            return;
+        }
+
+        var dipRect = new Rect(
+            (preview.X - monitorPhysical.X) / scaleX,
+            (preview.Y - monitorPhysical.Y) / scaleY,
+            Math.Max(1.0, preview.Width / scaleX),
+            Math.Max(1.0, preview.Height / scaleY));
+
+        _placementSilhouetteFrame.CornerRadius = ResolveCardCornerRadius(dipRect);
+        if (!animate
+            || _lastPlacementPreviewPhysical is null
+            || _placementSilhouetteFrame.Opacity < 0.05)
+        {
+            PositionElementImmediate(_placementSilhouetteFrame, dipRect);
+            SetOpacityImmediate(_placementSilhouetteFrame, 1.0);
+        }
+        else
+        {
+            GlideElementTo(_placementSilhouetteFrame, dipRect, GlideDuration);
+            AnimateOpacity(_placementSilhouetteFrame, 1.0, EntranceDuration, EasingMode.EaseOut);
+        }
+
+        _lastPlacementPreviewPhysical = preview;
     }
 
     private void TransitionHighlightedZones(HashSet<int> nextTargets, bool animate, bool forceRefresh = false)
@@ -975,6 +1079,16 @@ public partial class HighlightOverlayWindow : Window
         if (_activeHighlightStroke is not null)
         {
             SetColorImmediate(_activeHighlightStroke, _palette.GlideFrameStroke);
+        }
+
+        if (_placementSilhouetteFill is not null)
+        {
+            SetColorImmediate(_placementSilhouetteFill, _palette.SilhouetteFill);
+        }
+
+        if (_placementSilhouetteStroke is not null)
+        {
+            SetColorImmediate(_placementSilhouetteStroke, _palette.SilhouetteStroke);
         }
 
         if (_captionFillBrush is not null)
@@ -1209,7 +1323,7 @@ public partial class HighlightOverlayWindow : Window
         {
             OverlayVisualMode.Flash => ("Zones", $"{zoneCount} {(zoneCount == 1 ? "zone" : "zones")}"),
             OverlayVisualMode.Preview => ("Preview", "Click preset to apply"),
-            OverlayVisualMode.DragHover => ("Shift + Drag", "Release to snap window"),
+            OverlayVisualMode.DragHover => ("Drag snap", "Release to snap window"),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
         };
 
@@ -1482,6 +1596,8 @@ public partial class HighlightOverlayWindow : Window
             AspectActiveText: MediaColor.FromArgb(255, 248, 250, 252),
             GlideFrameFill: WindowsThemeService.WithAlpha(accentDark, 28),
             GlideFrameStroke: accentBright,
+            SilhouetteFill: WindowsThemeService.WithAlpha(accentBright, 36),
+            SilhouetteStroke: WindowsThemeService.WithAlpha(Colors.White, 200),
             LandingFrameStroke: Colors.White,
             HeaderFill: MediaColor.FromArgb(242, 20, 24, 32),
             HeaderLineStroke: MediaColor.FromRgb(50, 50, 54),
@@ -1523,6 +1639,8 @@ public partial class HighlightOverlayWindow : Window
         MediaColor AspectActiveText,
         MediaColor GlideFrameFill,
         MediaColor GlideFrameStroke,
+        MediaColor SilhouetteFill,
+        MediaColor SilhouetteStroke,
         MediaColor LandingFrameStroke,
         MediaColor HeaderFill,
         MediaColor HeaderLineStroke,

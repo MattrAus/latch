@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: Latch version
-      description: Shown in Help → About Latch (e.g. v0.1.2)
-      placeholder: "v0.1.2"
+      description: Shown in Help → About Latch (e.g. v0.1.3)
+      placeholder: "v0.1.3"
     validations:
       required: true
 

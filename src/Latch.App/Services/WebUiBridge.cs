@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text.Json;
 using Latch.App.Native;
 using Latch.Core.Aspect;
+using Latch.Core.Layout;
 using Latch.Core.Recipes;
 using Latch.Core.Regions;
 using WpfApplication = System.Windows.Application;
@@ -39,21 +40,27 @@ public sealed class WebUiBridge
     private readonly Action<string> _postJsonToWeb;
     private readonly Action<string, bool>? _syncWindowTheme;
     private readonly Func<bool>? _getIsMaximized;
+    private readonly Func<bool>? _getIsWindowActive;
+    private readonly Func<bool>? _getMicaEnabled;
     private readonly Action<WindowControlAction>? _controlWindow;
-    private string _statusText = "Ready — Hold Shift while dragging any window to snap into a zone.";
+    private string _statusText = "Ready — Drag windows with your bind chord to snap into a zone.";
 
     public WebUiBridge(
         AppServices services,
         Action<string> postJsonToWeb,
         Action<string, bool>? syncWindowTheme = null,
         Func<bool>? getIsMaximized = null,
-        Action<WindowControlAction>? controlWindow = null)
+        Action<WindowControlAction>? controlWindow = null,
+        Func<bool>? getIsWindowActive = null,
+        Func<bool>? getMicaEnabled = null)
     {
         _services = services;
         _postJsonToWeb = postJsonToWeb;
         _syncWindowTheme = syncWindowTheme;
         _getIsMaximized = getIsMaximized;
         _controlWindow = controlWindow;
+        _getIsWindowActive = getIsWindowActive;
+        _getMicaEnabled = getMicaEnabled;
     }
 
     public void SetStatus(string statusText, string? toastLevel = null)
@@ -145,8 +152,11 @@ public sealed class WebUiBridge
                 isPrimary = m.IsPrimary,
                 x = (int)Math.Round(m.Bounds.X),
                 y = (int)Math.Round(m.Bounds.Y),
+                // Work-area size drives zone math; full bounds size drives the multi-mon arrangement.
                 width = (int)Math.Round(m.WorkArea.Width),
                 height = (int)Math.Round(m.WorkArea.Height),
+                boundsWidth = (int)Math.Round(m.Bounds.Width),
+                boundsHeight = (int)Math.Round(m.Bounds.Height),
                 activeLayoutName = layout.Name ?? "Custom",
                 defaultLayoutName = _services.Config.GetDefaultLayoutName(m.Key),
                 zones = leaves.Select((leaf, zIdx) =>
@@ -277,6 +287,7 @@ public sealed class WebUiBridge
             var visual = _services.AppIcons.ResolveForRule(r.ExeName, r.ExePath);
             return new
             {
+                enabled = r.Enabled,
                 exeName = r.ExeName,
                 exePath = visual.ExePath ?? r.ExePath,
                 appName = visual.AppName,
@@ -293,7 +304,28 @@ public sealed class WebUiBridge
                 },
                 flash = r.Flash,
                 restoreOnClose = r.RestoreOnClose,
+                trigger = r.Trigger switch
+                {
+                    AppRuleTrigger.Focus => "focus",
+                    AppRuleTrigger.Restore => "restore",
+                    _ => "shown",
+                },
+                delayMs = r.DelayMs,
+                stealFocus = r.StealFocus,
+                excludeExeNames = r.ExcludeExeNames,
             };
+        }).ToList();
+
+        var workspaceDtos = _services.Workspaces.Profiles.Select(p => new
+        {
+            name = p.Name,
+            placements = p.Placements.Select(pl => new
+            {
+                exeName = pl.ExeName,
+                monitorKey = pl.MonitorKey,
+                zoneIndex = pl.ZoneIndex,
+                presetName = pl.PresetName,
+            }).ToList(),
         }).ToList();
 
         var general = _services.Config.General;
@@ -307,16 +339,22 @@ public sealed class WebUiBridge
                 windows = windowDtos,
                 knownApps = knownAppDtos,
                 rules = ruleDtos,
+                workspaceProfiles = workspaceDtos,
+                ruleExcludeExeNames = _services.Config.LoadOrCreateDefault().RuleExcludeExeNames,
                 general = new
                 {
                     firstRunCompleted = general.FirstRunCompleted,
                     startWithWindows = general.StartWithWindows,
                     alwaysRunAsAdmin = general.AlwaysRunAsAdmin,
-                    shiftDragSnap = general.ShiftDragSnap,
+                    dragSnapEnabled = general.DragSnapEnabled,
+                    dragSnapModifiers = general.DragSnapModifiers,
                     snapOnMaximize = general.SnapOnMaximize,
                     captionSnapFlyout = general.CaptionSnapFlyout,
                     animateWindowSnap = general.AnimateWindowSnap,
                     winArrowSnap = general.WinArrowSnap,
+                    preferEmptyZones = general.PreferEmptyZones,
+                    packOnVacate = general.PackOnVacate,
+                    softSpatialMemory = general.SoftSpatialMemory,
                     zoneGapPx = general.ZoneGapPx,
                 },
                 telemetry = new
@@ -330,6 +368,8 @@ public sealed class WebUiBridge
                     accentHex = _services.Theme.AccentHex,
                 },
                 isMaximized = _getIsMaximized?.Invoke() ?? false,
+                isWindowActive = _getIsWindowActive?.Invoke() ?? true,
+                micaEnabled = _getMicaEnabled?.Invoke() ?? false,
                 pinnedHwnd = pinnedHwnd.HasValue ? FormatHwnd(pinnedHwnd.Value) : null,
                 isElevated = Elevation.IsCurrentProcessElevated(),
                 hotkeyRegistrationIssueCount = _services.Hotkeys?.UnavailableCount ?? 0,
@@ -843,6 +883,11 @@ public sealed class WebUiBridge
                     var modifiers = root.TryGetProperty("modifiers", out var modProp) ? modProp.GetInt32() : 0;
                     var virtualKey = root.TryGetProperty("virtualKey", out var vkProp) ? vkProp.GetInt32() : 0;
                     var result = _services.Hotkeys?.TrySetBinding(actionId, modifiers, virtualKey);
+                    if (result is { Success: true })
+                    {
+                        _services.Config.AdoptPrivilegedConfig();
+                    }
+
                     if (result is { Success: false, Message: { } msg })
                     {
                         PushToast("warning", msg);
@@ -869,6 +914,11 @@ public sealed class WebUiBridge
                     }
 
                     var result = _services.Hotkeys?.TrySetBinding(actionId, 0, 0);
+                    if (result is { Success: true })
+                    {
+                        _services.Config.AdoptPrivilegedConfig();
+                    }
+
                     if (result is { Success: false, Message: { } warn })
                     {
                         PushToast("warning", warn);
@@ -960,7 +1010,22 @@ public sealed class WebUiBridge
                     var prevStart = _services.Config.General.StartWithWindows;
                     var prevTelemetry = _services.Telemetry.IsEnabled;
 
-                    var shiftDrag = !root.TryGetProperty("shiftDragSnap", out var sd) || sd.GetBoolean();
+                    bool? dragSnapEnabled = root.TryGetProperty("dragSnapEnabled", out var dse)
+                        && dse.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? dse.GetBoolean()
+                        : null;
+                    int? dragSnapModifiers = root.TryGetProperty("dragSnapModifiers", out var dsm)
+                        && dsm.ValueKind == JsonValueKind.Number
+                        ? dsm.GetInt32()
+                        : null;
+                    var legacyMode = GetString(root, "dragSnapMode");
+                    bool? legacyShiftDrag = null;
+                    if (root.TryGetProperty("shiftDragSnap", out var sd)
+                        && sd.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        legacyShiftDrag = sd.GetBoolean();
+                    }
+
                     var snapMax = !root.TryGetProperty("snapOnMaximize", out var sm) || sm.GetBoolean();
                     var captionFlyout = !root.TryGetProperty("captionSnapFlyout", out var cs) || cs.GetBoolean();
                     var animateSnap = root.TryGetProperty("animateWindowSnap", out var aws)
@@ -969,6 +1034,15 @@ public sealed class WebUiBridge
                     var winArrow = root.TryGetProperty("winArrowSnap", out var was)
                         ? was.GetBoolean()
                         : _services.Config.General.WinArrowSnap;
+                    var preferEmpty = root.TryGetProperty("preferEmptyZones", out var pez)
+                        ? pez.GetBoolean()
+                        : _services.Config.General.PreferEmptyZones;
+                    var packVacate = root.TryGetProperty("packOnVacate", out var pov)
+                        ? pov.GetBoolean()
+                        : _services.Config.General.PackOnVacate;
+                    var softSpatial = root.TryGetProperty("softSpatialMemory", out var ssm)
+                        ? ssm.GetBoolean()
+                        : _services.Config.General.SoftSpatialMemory;
                     var startWithWin = root.TryGetProperty("startWithWindows", out var sww)
                         ? sww.GetBoolean()
                         : prevStart;
@@ -979,11 +1053,29 @@ public sealed class WebUiBridge
 
                     _services.Config.UpdateGeneral(g =>
                     {
-                        g.ShiftDragSnap = shiftDrag;
+                        var binding = dragSnapEnabled is not null || dragSnapModifiers is not null
+                            ? Latch.Core.Config.DragSnapModes.Resolve(
+                                dragSnapEnabled ?? g.DragSnapEnabled,
+                                dragSnapModifiers ?? g.DragSnapModifiers,
+                                legacyMode: null,
+                                legacyBool: null)
+                            : Latch.Core.Config.DragSnapModes.Resolve(
+                                enabled: null,
+                                modifiers: null,
+                                legacyMode,
+                                legacyShiftDrag);
+
+                        g.DragSnapEnabled = binding.Enabled;
+                        g.DragSnapModifiers = binding.BaseModifiers;
+                        g.DragSnapMode = null;
+                        g.ShiftDragSnap = null;
                         g.SnapOnMaximize = snapMax;
                         g.CaptionSnapFlyout = captionFlyout;
                         g.AnimateWindowSnap = animateSnap;
                         g.WinArrowSnap = winArrow;
+                        g.PreferEmptyZones = preferEmpty;
+                        g.PackOnVacate = packVacate;
+                        g.SoftSpatialMemory = softSpatial;
                         g.StartWithWindows = startWithWin;
                         g.AlwaysRunAsAdmin = alwaysAdmin;
                         g.ZoneGapPx = gap;
@@ -1028,8 +1120,25 @@ public sealed class WebUiBridge
                     }
 
                     _services.Telemetry.QueueSettingsHeartbeat();
+                    var dragLabel = Latch.Core.Config.DragSnapModes.OverlayPrefix(
+                        new Latch.Core.Config.DragSnapBinding(
+                            _services.Config.General.DragSnapEnabled,
+                            _services.Config.General.DragSnapModifiers));
+                    if (!_services.Config.General.DragSnapEnabled)
+                    {
+                        dragLabel = "Disabled";
+                    }
+
                     SetStatus(
-                        $"Updated preferences (Shift+Drag {(shiftDrag ? "ON" : "OFF")}, Win+Arrow {(winArrow ? "ON" : "OFF")}, Gap {gap}px).");
+                        $"Updated preferences (Drag snap: {dragLabel}, Win+Arrow {(winArrow ? "ON" : "OFF")}, Gap {gap}px).");
+                    break;
+                }
+
+                case "clearSpatialMemory":
+                {
+                    _services.SpatialMemory.ClearAll();
+                    PushToast("success", "Cleared spatial memory hints.");
+                    SetStatus("Cleared soft spatial memory.");
                     break;
                 }
 
@@ -1160,11 +1269,39 @@ public sealed class WebUiBridge
                         _ => AppSnapMode.Soft,
                     };
 
+                    var enabled = !root.TryGetProperty("enabled", out var en) || en.GetBoolean();
                     var flash = !root.TryGetProperty("flash", out var fl) || fl.GetBoolean();
                     var restore = !root.TryGetProperty("restoreOnClose", out var rc) || rc.GetBoolean();
+                    var stealFocus = !root.TryGetProperty("stealFocus", out var sf) || sf.GetBoolean();
+                    var delayMs = root.TryGetProperty("delayMs", out var dm) && dm.ValueKind == JsonValueKind.Number
+                        ? Math.Max(0, dm.GetInt32())
+                        : 0;
+                    var triggerStr = GetString(root, "trigger") ?? "shown";
+                    var trigger = triggerStr.ToLowerInvariant() switch
+                    {
+                        "focus" => AppRuleTrigger.Focus,
+                        "restore" => AppRuleTrigger.Restore,
+                        _ => AppRuleTrigger.Shown,
+                    };
+                    var exclude = new List<string>();
+                    if (root.TryGetProperty("excludeExeNames", out var exArr) && exArr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in exArr.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.String)
+                            {
+                                var v = item.GetString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(v))
+                                {
+                                    exclude.Add(v);
+                                }
+                            }
+                        }
+                    }
 
                     var savedRule = new AppLayoutRule
                     {
+                        Enabled = enabled,
                         ExeName = exe,
                         ExePath = exePath,
                         PresetName = presetName,
@@ -1174,12 +1311,144 @@ public sealed class WebUiBridge
                         SnapMode = snapMode,
                         Flash = flash,
                         RestoreOnClose = restore,
+                        Trigger = trigger,
+                        DelayMs = delayMs,
+                        StealFocus = stealFocus,
+                        ExcludeExeNames = exclude,
                     };
                     _services.Recipes.Upsert(savedRule, originalExe);
                     _services.Controller.Persist();
+                    _services.Config.AdoptPrivilegedConfig();
                     _services.RecipeEngine.ApplyRuleToRunningWindows(savedRule);
                     var visual = _services.AppIcons.ResolveForRule(exe, exePath);
                     SetStatus($"Saved rule for {visual.AppName} ({exe}).", "success");
+                    break;
+                }
+
+                case "tileAllWindows":
+                {
+                    var placed = _services.Snapper.TryTileAllOnMonitor(null, _services.Borderless);
+                    SetStatus(placed > 0
+                        ? $"Tiled {placed} window(s) into zones."
+                        : "No windows to tile on this monitor.",
+                        placed > 0 ? "success" : "info");
+                    PushState();
+                    break;
+                }
+
+                case "saveWorkspaceProfile":
+                {
+                    var name = GetString(root, "name")?.Trim();
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        break;
+                    }
+
+                    var placements = new List<WorkspacePlacement>();
+                    foreach (var win in _services.Snapper.GetOpenSnappableWindows())
+                    {
+                        if (win.Monitor is null || WindowSnapper.IsLatchMainWindow(win.Hwnd))
+                        {
+                            continue;
+                        }
+
+                        if (!WindowPlacement.TryGetCenter(win.Hwnd, out var cx, out var cy))
+                        {
+                            continue;
+                        }
+
+                        var area = win.Monitor.WorkArea;
+                        var layout = _services.Layouts.GetActive(win.Monitor.Key, area);
+                        var leaves = RegionGeometry.Flatten(layout, area);
+                        var zone = ZoneNavigation.IndexContainingPoint(leaves, cx, cy);
+                        if (zone < 0)
+                        {
+                            continue;
+                        }
+
+                        placements.Add(new WorkspacePlacement
+                        {
+                            ExeName = win.ExeName,
+                            MonitorKey = win.Monitor.Key,
+                            ZoneIndex = zone,
+                            PresetName = layout.Name,
+                        });
+                    }
+
+                    _services.Workspaces.Upsert(new WorkspaceProfile
+                    {
+                        Name = name,
+                        Placements = placements,
+                    });
+                    _services.Controller.Persist();
+                    SetStatus($"Saved workspace profile '{name}' ({placements.Count} windows).", "success");
+                    PushState();
+                    break;
+                }
+
+                case "restoreWorkspaceProfile":
+                {
+                    var name = GetString(root, "name")?.Trim();
+                    var profile = string.IsNullOrWhiteSpace(name) ? null : _services.Workspaces.Find(name);
+                    if (profile is null)
+                    {
+                        SetStatus("Workspace profile not found.", "error");
+                        break;
+                    }
+
+                    var restored = 0;
+                    foreach (var placement in profile.Placements)
+                    {
+                        if (!string.IsNullOrWhiteSpace(placement.PresetName)
+                            && !string.IsNullOrWhiteSpace(placement.MonitorKey))
+                        {
+                            try
+                            {
+                                _services.Layouts.ApplyPreset(placement.MonitorKey, placement.PresetName);
+                            }
+                            catch
+                            {
+                                // Preset may have been deleted.
+                            }
+                        }
+
+                        var hwnd = _services.Snapper.GetOpenSnappableWindows()
+                            .FirstOrDefault(w => string.Equals(w.ExeName, placement.ExeName, StringComparison.OrdinalIgnoreCase))
+                            ?.Hwnd ?? IntPtr.Zero;
+                        if (hwnd == IntPtr.Zero)
+                        {
+                            continue;
+                        }
+
+                        var monitor = !string.IsNullOrWhiteSpace(placement.MonitorKey)
+                            ? _services.Monitors.FromKey(placement.MonitorKey)
+                            : _services.Monitors.FromWindow(hwnd);
+                        if (_services.Snapper.TrySnapOrForceToZoneIndex(
+                                hwnd,
+                                placement.ZoneIndex,
+                                _services.Borderless,
+                                monitor))
+                        {
+                            restored++;
+                        }
+                    }
+
+                    _services.Controller.Persist();
+                    SetStatus($"Restored workspace '{profile.Name}' ({restored} windows).", "success");
+                    PushState();
+                    break;
+                }
+
+                case "deleteWorkspaceProfile":
+                {
+                    var name = GetString(root, "name")?.Trim();
+                    if (!string.IsNullOrWhiteSpace(name) && _services.Workspaces.Remove(name))
+                    {
+                        _services.Controller.Persist();
+                        SetStatus($"Deleted workspace profile '{name}'.", "success");
+                        PushState();
+                    }
+
                     break;
                 }
 
@@ -1225,12 +1494,90 @@ public sealed class WebUiBridge
                     break;
                 }
 
+                case "exportLayouts":
+                {
+                    var package = LayoutPackageService.ExportCustomPresets(_services.Layouts);
+                    var payload = JsonSerializer.Serialize(package, JsonOptions);
+                    var evtJson = JsonSerializer.Serialize(new { type = "layoutExport", json = payload }, JsonOptions);
+                    _postJsonToWeb(evtJson);
+                    SetStatus(
+                        package.Presets.Count > 0
+                            ? $"Exported {package.Presets.Count} custom layout(s) as JSON."
+                            : "No custom layouts to export — copied empty package.",
+                        package.Presets.Count > 0 ? "success" : "info");
+                    break;
+                }
+
+                case "importLayouts":
+                {
+                    var json = GetString(root, "json");
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        PushToast("error", "Import JSON is empty.");
+                        break;
+                    }
+
+                    try
+                    {
+                        var package = JsonSerializer.Deserialize<LatchLayoutPackage>(json, JsonOptions);
+                        if (package is null || package.Presets.Count == 0)
+                        {
+                            PushToast("error", "No layouts found in JSON (schema latch-layout/v1).");
+                            break;
+                        }
+
+                        var count = LayoutPackageService.ImportMerge(_services.Layouts, package);
+                        _services.Controller.Persist();
+                        SetStatus($"Imported {count} layout(s).", "success");
+                    }
+                    catch (JsonException)
+                    {
+                        PushToast("error", "Could not parse layout package JSON.");
+                    }
+
+                    break;
+                }
+
+                case "importFancyZones":
+                {
+                    var json = GetString(root, "json");
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        PushToast("error", "FancyZones JSON is empty.");
+                        break;
+                    }
+
+                    var result = FancyZonesImporter.TryImport(json);
+                    if (!result.Success || result.Layout is null)
+                    {
+                        PushToast("error", result.ErrorMessage ?? "Could not import FancyZones layout.");
+                        break;
+                    }
+
+                    var layout = result.Layout;
+                    var baseName = layout.Name ?? "Imported FancyZones";
+                    if (_services.Layouts.FindPreset(baseName) is not null)
+                    {
+                        layout = new RegionLayout
+                        {
+                            Name = _services.Layouts.NextUniquePresetName($"{baseName} (FZ)"),
+                            Splits = layout.Splits,
+                        };
+                    }
+
+                    _services.Layouts.AddOrReplacePreset(layout);
+                    _services.Controller.Persist();
+                    SetStatus($"Imported FancyZones layout “{layout.Name}”.", "success");
+                    break;
+                }
+
                 case "removeRule":
                 {
                     var exe = GetString(root, "exeName");
                     if (!string.IsNullOrWhiteSpace(exe) && _services.Recipes.RemoveByExe(exe))
                     {
                         _services.Controller.Persist();
+                        _services.Config.AdoptPrivilegedConfig();
                         SetStatus($"Removed rule for {exe}.");
                     }
 

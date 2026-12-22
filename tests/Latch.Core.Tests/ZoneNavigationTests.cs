@@ -68,4 +68,24 @@ public class ZoneNavigationTests
         Assert.Equal(1, ZoneNavigation.IndexContainingPoint(leaves, 750, 100));
         Assert.Equal(-1, ZoneNavigation.IndexContainingPoint(leaves, -10, 0));
     }
+
+    [Fact]
+    public void FindEntryIndex_LandsOnOverlappingZoneOfTheNextMonitor()
+    {
+        var left = RegionGeometry.Flatten(BuiltinPresets.TwoWayHorizontal(), new RegionRect(0, 0, 2000, 1000));
+        var right = RegionGeometry.Flatten(BuiltinPresets.TwoWayHorizontal(), new RegionRect(2000, 0, 2000, 1000));
+
+        // Leaving the right half of the left monitor should enter the left half of the right monitor.
+        Assert.Equal(0, ZoneNavigation.FindEntryIndex(left[1], right, ZoneNavDirection.Right));
+        Assert.Equal(1, ZoneNavigation.FindEntryIndex(right[0], left, ZoneNavDirection.Left));
+    }
+
+    [Fact]
+    public void FindEntryIndex_PrefersTheVerticallyOverlappingHalf()
+    {
+        var source = new RegionRect(0, 0, 1000, 500);
+        var target = RegionGeometry.Flatten(BuiltinPresets.TwoWayVertical(), new RegionRect(1000, 0, 1000, 1000));
+
+        Assert.Equal(0, ZoneNavigation.FindEntryIndex(source, target, ZoneNavDirection.Right));
+    }
 }

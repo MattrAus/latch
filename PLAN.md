@@ -1,118 +1,87 @@
-# Latch — MaxTo behavior-parity rebuild
+# Latch — product plan (shipped 0.1.x)
 
-**Goal:** Clean-room Windows region/window manager with MaxTo 2.2.1 *capability* parity, then add app-launch layout switching and a layout-flash overlay.
+**Goal:** Ultrawide-first Windows zone manager: custom layouts, Shift+Drag snap, borderless pin for games, app launch rules, and Velopack updates — without injection.
 
-**Not in scope:** Pixel-perfect MaxTo UI, licensing, Squirrel auto-update, Raygun telemetry, or copying MaxTo code/assets.
+**Stack:** .NET 9 WPF host + WebView2 (`Latch.UI`), `Latch.Core` pure geometry, Win32 out-of-process (`SetWinEventHook` WINEVENT_OUTOFCONTEXT, `SetWindowPos`, `RegisterHotKey`). Packaging: **Velopack** → GitHub Releases.
 
-**Reference install:** `C:\Users\Matthew\AppData\Local\MaxTo\app-2.2.1` (MaxTo 2.2.1.772)  
-**User config observed:** `%AppData%\Roaming\MaxTo\`
-
----
-
-## Architecture (Latch)
+**Hard constraint:** No DLL injection, no `CreateRemoteThread` / remote `WriteProcessMemory`, no IddCx virtual displays. Games = borderless windowed + force place / pin.
 
 ```mermaid
 flowchart LR
-  subgraph ui [Latch.App WPF]
-    Tray[Tray]
-    EditRegions[Edit regions]
-    Settings[Settings recipes]
+  subgraph ui [Latch.App plus WebView2]
+    Tray[Tray menu]
+    Studio[Workspace studio]
+    Rules[Rules panel]
     Overlay[Highlight overlay]
   end
   subgraph core [Latch.Core]
-    Regions[RegionEngine]
-    Presets[PresetStore]
-    Snap[SnapService]
-    Recipes[RecipeEngine]
-    WinEvt[WindowEvents]
+    Regions[RegionGeometry]
+    Presets[BuiltinPresets]
+    Session[LayoutSession]
   end
   subgraph native [Win32]
-    User32[user32 SetWindowPos]
-    WinEvents[SetWinEventHook out-of-process]
+    User32[SetWindowPos]
+    WinEvents[SetWinEventHook OOP]
   end
-  Tray --> Recipes
-  EditRegions --> Regions
-  Settings --> Recipes
+  Studio --> Session
+  Rules --> Session
+  Tray --> Session
   Overlay --> Regions
-  Recipes --> Regions
-  Recipes --> Overlay
-  WinEvt --> Recipes
-  Snap --> User32
-  Regions --> Snap
+  Session --> Regions
+  WinEvents --> Rules
+  Regions --> User32
 ```
 
-**Stack:** .NET 9 WPF (`net9.0-windows`), System.Text.Json, Win32 P/Invoke (user32 / dwmapi / shcore).
-
-**Hard constraint — no game-style injection:** Never use `SetWindowsHookEx` DLL injection, `CreateRemoteThread` / `LoadLibrary` into other processes, or companion hook DLLs (MaxTo’s `MaxTo.Hook.*.dll` model). Window control stays out-of-process: `SetWinEventHook` (WINEVENT_OUTOFCONTEXT), `SetWindowPos`, style changes, hotkeys. This is intentional for anti-cheat / Easy Anti-Cheat / BattlEye friendliness.
-
-**Fullscreen / games (decision locked):**
-- **Do not** ship virtual-display / IddCx drivers in Latch. Creating multiple logical displays on one panel needs a kernel display driver (signing, admin, update fragility). Exclusive fullscreen still owns one entire logical output; splitting an ultrawide into fake monitors is a different product. Custom display drivers can also trip security/anti-cheat scrutiny.
-- **Do** treat games as **borderless windowed + force place**: strip topmost/maximize/popup-exclusive styles where possible, `SetWindowPos` into the target region, and **re-assert** on a short timer because many “borderless” titles reset size every frame or on focus.
-- Implemented: `BorderlessForceService` — Alt+Win+B (15s re-assert), Alt+Win+P (pin until unpin), Alt+Win+U (clear). Heuristic warn if window looks exclusive-fullscreen; still attempts force. No injection.
-- If a title stays true exclusive DXGI fullscreen, switch the game to Borderless; Latch cannot flip swap chains without injection.
-
 ---
 
-## Behavior-parity checklist (from MaxTo evidence + docs)
+## Shipped checklist
 
 ### Regions & presets
-- [x] Binary split tree (H/V, fractional `distance`, nested children) — matches observed `config.json` / `Monitor/*.json` shape
-- [ ] One active region layout per monitor
-- [ ] Named presets; apply / cycle
-- [ ] Change-regions editor (split / merge / drag divider)
-- [x] Built-in starter presets (two-way, quarters, ultrawide three-way, etc.)
+- [x] Binary split tree (H/V, fractional distance, nested)
+- [x] One active layout per monitor + named presets + cycle forward/back
+- [x] Full-screen Edit Zones overlay (Alt+Win+E)
+- [x] 15 built-in presets (2–6 zones) + custom create/rename/delete
+- [x] Aspect-aware equal columns (Alt+Win+A + studio **Columns** button)
 
+### Snapping & window actions
+- [x] Shift+Drag snap + seam span; mid-drag wheel / 1–9 layout switch
+- [x] Win+Arrow zone navigation
+- [x] Snap on maximize (Alt bypass); maximize zone picker
+- [x] Center / expand / contract / swap / same-zone focus cycle
+- [x] Monitor throw; tile-all into zones; distance snap to nearby windows
+- [x] Optional always-on-top / opacity hotkeys
 
-### Snapping
-- [x] Maximize → region under cursor / active region policy
-- [ ] Hotkey move / expand / contract / swap / center / grid positions (builtin recipe set)
-- [ ] Snap-to window / region / screen with distance (config `behavior.snap`)
-- [ ] Optional margins
+### Borderless / games
+- [x] Force 15s / pin while open / unlatch (Alt+Win+B / P / U)
+- [x] Soft-resistant heuristics
 
-### UI
-- [x] Tray icon: change regions, settings, quit
-- [x] Region highlight overlay (`regions:highlight` / flash on cycle)
-- [ ] Resize/placement overlay (Win+Alt+Space equivalent) — Phase 2 if needed after core snap
-- [x] Aspect-aware equal columns + divider snap helpers (editor wiring pending)
+### Rules & memory
+- [x] App rules UI (exe → preset / zone / snap mode)
+- [x] Triggers: on launch, on focus, on restore; delay; steal-focus toggle
+- [x] Restore layout on close; per-monitor default layouts
+- [x] Workspace profiles (save / restore snapshot of apps→zones)
+- [x] Monitor reconnect reapplies default layouts
 
-### Recipes
-- [ ] Trigger + command model
-- [ ] Triggers (v1): `keyboard:hotkey`, `window:opened`, `window:activated`, monitor connect/disconnect
-- [ ] Commands (v1): `regions:apply`, `regions:cycle`, `regions:highlight`, window move/maximize/center
-- [ ] Config persistence for custom recipes
+### App shell
+- [x] Tray menu (Layouts / Window / Help); Show Latch hotkey
+- [x] Shortcuts tab with native capture; Shortcuts README truth
+- [x] Velopack updates + banner (MB progress, release notes); unsigned Setup / SmartScreen documented (no Authenticode)
+- [x] CLI: `Latch.exe --list-monitors` | `--apply-preset` | `--tile-all` | `--cycle` | `--help`
 
-### Later (parity stretch)
-- [ ] Virtual-desktop-specific regions
-- [ ] CLI command surface
-- [ ] Passive / elevated companion process (only if required)
-
----
-
-## Post-parity enhancements (your asks)
-
-1. **App-launch layout rules** — first-class UI: map process/exe → preset (+ monitor), backed by `window:opened` → `regions:apply` (+ optional highlight).
-2. **Layout flash overlay** — on any preset apply/cycle, briefly draw the template outline (and name) on the target monitor(s); tunable duration/opacity.
-3. **Aspect-aware spacing** — when placing dividers / generating layouts, snap split distances so leaf regions land on common aspect ratios (16:9, 16:10, 4:3, 21:9, 1:1, …) for the monitor’s pixel size; equal-gap tiling helpers for “perfectly spaced” columns/rows.
-
----
-
-## Phases
-
-| Phase | Deliverable |
-|-------|-------------|
-| 0 | REA evidence ledger + this plan |
-| 1 | Scaffold solution; region model + JSON load/save; unit tests for split→rects |
-| 2 | Win32 tray/highlight/maximize — done |
-| 2b | Hardening: monitor cache, DPI overlay, DWM bounds, gated re-assert, WinEventHub — done |
-| 3 | Change-regions UI + aspect snap while dragging — done (Alt+Win+E) |
-| 4 | Recipe engine + JSON config (`%AppData%\Latch\config.json`) — done |
-| 4b | Phase C: pixel-perfect geometry, reconcile EnumWindows, elevation warn — done |
-| 5 | Rules UI polish; more hotkey parity; daily-driver bake-off vs MaxTo |
+### Explicit non-goals
+- [ ] Paid Authenticode / EV signing
+- [ ] Per-monitor taskbars / wallpapers / Alt+Tab replacement
+- [ ] Injection / exclusive-fullscreen hooks / IddCx
+- [ ] Continuous auto-tiling WM (yabai-style)
 
 ---
 
-## Legal / engineering rules
+## Near-term polish (optional)
+- Global rule exclude-exe editor in Preferences
+- Jump List on the taskbar button (mirrors tray)
 
-- Clean-room: observe behavior, configs, public docs, and REA metadata; write original code.
-- Do not ship MaxTo binaries, resources, or decompiled C#.
-- Prefer compatible *ideas* (split trees, recipe IDs) over identical branding/schemas if that conflicts with clarity.
+---
+
+## Legal / engineering
+- Clean-room vs MaxTo / FancyZones: observe behavior and public docs; write original code.
+- Do not ship third-party binaries or decompiled sources.

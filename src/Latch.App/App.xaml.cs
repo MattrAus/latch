@@ -1,4 +1,5 @@
 using System.IO;
+using Latch.App.Cli;
 using Latch.App.Native;
 using Latch.App.Services;
 using Velopack;
@@ -16,6 +17,15 @@ public partial class App : System.Windows.Application
     [STAThread]
     private static void Main(string[] args)
     {
+#if DEBUG
+        DebugEnvLoader.EnsureLoaded();
+#endif
+        // Headless CLI that must not start the WPF UI / Velopack host loop.
+        if (LatchCli.TryHandleEarly(args))
+        {
+            return;
+        }
+
         VelopackApp.Build()
             .OnBeforeUninstallFastCallback(_ =>
             {
@@ -152,6 +162,11 @@ public partial class App : System.Windows.Application
         _services.StartUi(main);
         _ = _services.Telemetry.RecordStartupOrTransitionAsync();
         _ = main.RunStartupUpdateCheckAsync();
+
+        if (LatchCli.WantsDeferredCommand(e.Args))
+        {
+            LatchCli.RunDeferred(_services, e.Args);
+        }
     }
 
     private bool TryAcquireSingleInstanceLock(bool waitForRelaunch)

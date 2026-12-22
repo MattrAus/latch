@@ -170,6 +170,7 @@ public partial class RegionEditorWindow : Window
         _dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
         _dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
         _selectedLeafPath = RegionGeometry.CollectLeaves(_layout, _monitor.Bounds).FirstOrDefault()?.Path;
+
         RebuildScene();
 
         BringEditorToFront(focusCanvas: true);

@@ -10,8 +10,8 @@
     <ApplicationIcon>Assets\Latch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>0.1.1</Version>
-    <InformationalVersion>0.1.1</InformationalVersion>
+    <Version>0.1.3</Version>
+    <InformationalVersion>0.1.3</InformationalVersion>
     <Product>Latch</Product>
     <Company>MattrAus</Company>
     <Authors>MattrAus</Authors>
@@ -20,6 +20,7 @@
     <AssemblyName>Latch</AssemblyName>
     <StartupObject>Latch.App.App</StartupObject>
     <LatchTelemetryUrl Condition="'$(LatchTelemetryUrl)' == ''">https://latch-telemetry.mtr.gg/v1/event</LatchTelemetryUrl>
+    <LatchTelemetryIngestToken Condition="'$(LatchTelemetryIngestToken)' == ''"></LatchTelemetryIngestToken>
     <VelopackPackId Condition="'$(VelopackPackId)' == ''">Latch</VelopackPackId>
   </PropertyGroup>
 
@@ -36,6 +37,10 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>VelopackPackId</_Parameter1>
       <_Parameter2>$(VelopackPackId)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(LatchTelemetryIngestToken)' != ''">
+      <_Parameter1>LatchTelemetryIngestToken</_Parameter1>
+      <_Parameter2>$(LatchTelemetryIngestToken)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 

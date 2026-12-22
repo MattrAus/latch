@@ -4,6 +4,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
+  DRAG_SNAP_MOD_SHIFT,
+  dragSnapKeycaps,
   sendCommand,
   subscribeHostEvents,
   type ShortcutBindingDto,
@@ -14,6 +16,8 @@ interface ShortcutsSettingsPanelProps {
   bindings: ShortcutBindingDto[]
   hotkeyRegistrationIssueCount: number
   winArrowSnap?: boolean
+  dragSnapEnabled?: boolean
+  dragSnapModifiers?: number
 }
 
 interface StaticShortcutItem {
@@ -27,22 +31,30 @@ const GROUP_TITLES: Record<ShortcutBindingDto["group"], string> = {
   force: "Borderless Framing",
 }
 
-const STATIC_BY_GROUP: Record<
-  ShortcutBindingDto["group"],
-  StaticShortcutItem[]
-> = {
-  snap: [
-    {
-      keys: ["Shift", "Drag"],
-      label: "Snap on release; span adjacent zones near a shared seam",
-    },
-    {
-      keys: ["Win", "←↑↓→"],
-      label: "Move focused window across Latch zones",
-    },
-  ],
-  layouts: [],
-  force: [],
+function staticSnapItems(
+  dragSnapEnabled: boolean,
+  dragSnapModifiers: number
+): StaticShortcutItem[] {
+  const items: StaticShortcutItem[] = []
+  if (dragSnapEnabled) {
+    items.push({
+      keys: dragSnapKeycaps(true, dragSnapModifiers),
+      label:
+        "Snap on release; span adjacent zones near a shared seam; wheel or 1–9 switch presets",
+    })
+    if (dragSnapModifiers !== 0) {
+      items.push({
+        keys: ["Drag"],
+        label: "Distance-snap to nearby window edges when close",
+      })
+    }
+  }
+
+  items.push({
+    keys: ["Win", "↑", "↓", "←", "→"],
+    label: "Move focused window across Latch zones",
+  })
+  return items
 }
 
 const MOD_ALT = 0x0001
@@ -103,12 +115,72 @@ function virtualKeyFromKeyboardEvent(event: KeyboardEvent): number | null {
   return codeMap[code] ?? null
 }
 
+/** Expand host key tokens into individual keycap labels (shadcn Kbd style). */
+function expandKeyTokens(keys: string[]): string[] {
+  const out: string[] = []
+  for (const raw of keys) {
+    const key = raw.trim()
+    if (!key) continue
+    if (key === "←↑↓→" || key === "↑↓←→") {
+      out.push("↑", "↓", "←", "→")
+      continue
+    }
+    // Host may send a single "Alt+Win+S" display string — split it.
+    if (key.includes("+") && key.length > 1) {
+      out.push(
+        ...key
+          .split("+")
+          .map((part) => part.trim())
+          .filter(Boolean)
+      )
+      continue
+    }
+    out.push(formatKeycapLabel(key))
+  }
+  return out
+}
+
+function formatKeycapLabel(key: string): string {
+  switch (key.toLowerCase()) {
+    case "control":
+    case "ctrl":
+      return "Ctrl"
+    case "escape":
+    case "esc":
+      return "Esc"
+    case "arrowup":
+    case "up":
+      return "↑"
+    case "arrowdown":
+    case "down":
+      return "↓"
+    case "arrowleft":
+    case "left":
+      return "←"
+    case "arrowright":
+    case "right":
+      return "→"
+    case "pageup":
+    case "pgup":
+      return "PgUp"
+    case "pagedown":
+    case "pgdn":
+      return "PgDn"
+    default:
+      // Single letters / digits stay uppercase for keycap look.
+      if (/^[a-z]$/.test(key)) return key.toUpperCase()
+      return key
+  }
+}
+
 function ShortcutKeys({
   keys,
   disabled,
+  className,
 }: {
   keys: string[]
   disabled?: boolean
+  className?: string
 }) {
   if (disabled || (keys.length === 1 && keys[0] === "Disabled")) {
     return (
@@ -118,11 +190,35 @@ function ShortcutKeys({
     )
   }
 
+  const caps = expandKeyTokens(keys)
+  if (caps.length === 0) {
+    return null
+  }
+
+  const isArrow = (key: string) =>
+    key === "↑" || key === "↓" || key === "←" || key === "→"
+
   return (
-    <KbdGroup className="shrink-0">
-      {keys.map((key) => (
-        <Kbd key={key}>{key}</Kbd>
-      ))}
+    <KbdGroup className={cn("shrink-0", className)}>
+      {caps.map((key, index) => {
+        const prev = caps[index - 1]
+        // Chord separators between modifiers/keys; pack arrow fans tight (Win ←↑↓→).
+        const showPlus =
+          index > 0 && !(isArrow(key) && prev !== undefined && isArrow(prev))
+        return (
+          <span
+            key={`${key}-${index}`}
+            className="inline-flex items-center gap-1"
+          >
+            {showPlus ? (
+              <span className="px-0.5 text-[10px] text-muted-foreground/70">
+                +
+              </span>
+            ) : null}
+            <Kbd>{key}</Kbd>
+          </span>
+        )
+      })}
     </KbdGroup>
   )
 }
@@ -225,19 +321,25 @@ function EditableShortcutRow({
           </Button>
         ) : null}
 
-        <Button
+        <button
           type="button"
-          variant="outline"
-          size="sm"
           title={
             binding.unavailable && !isRecording
               ? "Could not register — click to choose another shortcut"
-              : binding.label
+              : `Click to change shortcut for ${binding.label}`
+          }
+          aria-label={
+            binding.unavailable && !isRecording
+              ? `Could not register ${binding.label}. Click to choose another shortcut.`
+              : `Change shortcut for ${binding.label}`
           }
           className={cn(
-            "h-7 min-w-[7.5rem] justify-center px-2 font-mono text-xs",
-            isRecording && "border-primary ring-2 ring-primary/45",
-            binding.unavailable && !isRecording && "border-destructive/50"
+            "inline-flex h-8 min-w-[7.5rem] items-center justify-center rounded-md border border-transparent px-1.5 transition-colors",
+            "hover:border-border hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+            isRecording && "border-primary bg-primary/[0.06] ring-2 ring-primary/40",
+            binding.unavailable &&
+              !isRecording &&
+              "border-destructive/45 bg-destructive/[0.04]"
           )}
           onClick={() => {
             if (isRecording) {
@@ -249,19 +351,16 @@ function EditableShortcutRow({
         >
           {isRecording ? (
             heldModifiers.length > 0 ? (
-              <span className="inline-flex items-center gap-1">
-                {heldModifiers.map((mod) => (
-                  <Kbd key={mod}>{mod}</Kbd>
-                ))}
-                <span className="text-primary">+ …</span>
-              </span>
+              <ShortcutKeys keys={heldModifiers} />
             ) : (
-              <span className="text-primary">Press keys…</span>
+              <span className="px-1 text-[11px] font-medium text-primary">
+                Press keys…
+              </span>
             )
           ) : (
             <ShortcutKeys keys={binding.keys} disabled={binding.isDisabled} />
           )}
-        </Button>
+        </button>
 
         {isRecording ? (
           <>
@@ -308,6 +407,8 @@ export function ShortcutsSettingsPanel({
   bindings,
   hotkeyRegistrationIssueCount,
   winArrowSnap,
+  dragSnapEnabled = true,
+  dragSnapModifiers = DRAG_SNAP_MOD_SHIFT,
 }: ShortcutsSettingsPanelProps) {
   const [loadNoteDismissed, setLoadNoteDismissed] = useState(false)
   const [recordingId, setRecordingId] = useState<string | null>(null)
@@ -451,7 +552,10 @@ export function ShortcutsSettingsPanel({
     !loadNoteDismissed &&
     recordingId === null
 
-  const snapStaticItems = STATIC_BY_GROUP.snap.filter(
+  const snapStaticItems = staticSnapItems(
+    dragSnapEnabled,
+    dragSnapModifiers
+  ).filter(
     (item) => item.keys[0] !== "Win" || winArrowSnap !== false
   )
 

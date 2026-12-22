@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using Latch.App.Native;
 using Latch.App.Services;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using DrawingColor = System.Drawing.Color;
 using DrawingIcon = System.Drawing.Icon;
@@ -20,17 +21,19 @@ public partial class MainWindow : Window
         NativeMethods.RegisterWindowMessage("Latch.ShowMainWindow.v1");
 
     private const string VirtualHost = "appassets.latch.local";
-    private const double TitlebarHeightDip = 44.0;
+    /// <summary>Win11 title-bar drag strip only (NavigationView sits below as client content).</summary>
+    private const double TitlebarHeightDip = 32.0;
     private const double ResizeBorderDip = 6.0;
     private const int WM_SETICON = 0x0080;
     private const int ICON_SMALL = 0;
     private const int ICON_BIG = 1;
     private const int ICON_SMALL2 = 2;
 
-    private static readonly MediaColor DarkBackdropMedia = MediaColor.FromRgb(25, 25, 25);
-    private static readonly MediaColor LightBackdropMedia = MediaColor.FromRgb(249, 249, 251);
-    private static readonly DrawingColor DarkBackdropDrawing = DrawingColor.FromArgb(255, 25, 25, 25);
-    private static readonly DrawingColor LightBackdropDrawing = DrawingColor.FromArgb(255, 249, 249, 251);
+    private static readonly MediaColor DarkBackdropMedia = MediaColor.FromRgb(32, 32, 32);
+    private static readonly MediaColor LightBackdropMedia = MediaColor.FromRgb(243, 243, 243);
+    private static readonly DrawingColor DarkBackdropDrawing = DrawingColor.FromArgb(255, 32, 32, 32);
+    private static readonly DrawingColor LightBackdropDrawing = DrawingColor.FromArgb(255, 243, 243, 243);
+    private static readonly DrawingColor TransparentDrawing = DrawingColor.FromArgb(0, 0, 0, 0);
 
     private readonly AppServices _services;
     private readonly WebUiBridge _bridge;
@@ -38,6 +41,8 @@ public partial class MainWindow : Window
     private bool _webReady;
     private bool _allowClose;
     private volatile bool _isMaximized;
+    private volatile bool _isWindowActive = true;
+    private bool _micaEnabled;
     private string _webThemeMode = "system";
     private bool _effectiveIsDark;
     private DrawingIcon? _nativeBigIcon;
@@ -51,7 +56,9 @@ public partial class MainWindow : Window
             PostJsonToWeb,
             OnWebThemeSynced,
             () => _isMaximized,
-            OnWindowControlRequested);
+            OnWindowControlRequested,
+            () => _isWindowActive,
+            () => _micaEnabled);
         InitializeComponent();
         ApplyLatchIcon();
 
@@ -64,13 +71,14 @@ public partial class MainWindow : Window
         _services.Layouts.Changed += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
         _services.Monitors.Changed += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
         _services.AppIcons.CatalogUpdated += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         Loaded += OnLoadedAsync;
-        Deactivated += (_, _) => _services.Hotkeys?.CancelCapture();
         Closed += (_, _) =>
         {
             WindowSnapper.SetLatchMainWindowHwnd(IntPtr.Zero);
             _services.Theme.Changed -= OnSystemThemeChanged;
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             ReleaseNativeIcons();
             if (_hwndSource is not null)
             {
@@ -171,7 +179,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RestoreAndActivateFromTray()
+    internal void RestoreAndActivateFromTray()
     {
         if (!IsVisible)
         {
@@ -393,12 +401,22 @@ public partial class MainWindow : Window
     private void ApplyWindowChrome(bool isDark)
     {
         _effectiveIsDark = isDark;
+        _micaEnabled = IsTransparencyEffectsEnabled();
 
-        var bgBrush = new SolidColorBrush(isDark ? DarkBackdropMedia : LightBackdropMedia);
-        bgBrush.Freeze();
-        Background = bgBrush;
-        RootGrid.Background = bgBrush;
-        DashboardWebView.DefaultBackgroundColor = isDark ? DarkBackdropDrawing : LightBackdropDrawing;
+        if (_micaEnabled)
+        {
+            Background = System.Windows.Media.Brushes.Transparent;
+            RootGrid.Background = System.Windows.Media.Brushes.Transparent;
+            DashboardWebView.DefaultBackgroundColor = TransparentDrawing;
+        }
+        else
+        {
+            var bgBrush = new SolidColorBrush(isDark ? DarkBackdropMedia : LightBackdropMedia);
+            bgBrush.Freeze();
+            Background = bgBrush;
+            RootGrid.Background = bgBrush;
+            DashboardWebView.DefaultBackgroundColor = isDark ? DarkBackdropDrawing : LightBackdropDrawing;
+        }
 
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
@@ -411,7 +429,53 @@ public partial class MainWindow : Window
                 NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE,
                 ref cornerPreference,
                 sizeof(int));
+
+            var backdrop = _micaEnabled
+                ? NativeMethods.DWMSBT_MAINWINDOW
+                : NativeMethods.DWMSBT_NONE;
+            NativeMethods.DwmSetWindowAttribute(
+                hwnd,
+                NativeMethods.DWMWA_SYSTEMBACKDROP_TYPE,
+                ref backdrop,
+                sizeof(int));
         }
+    }
+
+    private static bool IsTransparencyEffectsEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("EnableTransparency") is int enabled)
+            {
+                return enabled != 0;
+            }
+        }
+        catch
+        {
+            // Fall through to enabled default.
+        }
+
+        return true;
+    }
+
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color
+            or UserPreferenceCategory.VisualStyle or UserPreferenceCategory.Window))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            ApplyWindowChrome(_effectiveIsDark);
+            if (_webReady)
+            {
+                _bridge.PushState();
+            }
+        });
     }
 
     private void OnWindowControlRequested(WindowControlAction action)
@@ -670,7 +734,18 @@ public partial class MainWindow : Window
 
     private void OnWindowActivated(object? sender, EventArgs e)
     {
+        _isWindowActive = true;
         ApplyWindowChrome(_effectiveIsDark);
+        if (_webReady)
+        {
+            _bridge.PushState();
+        }
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        _isWindowActive = false;
+        _services.Hotkeys?.CancelCapture();
         if (_webReady)
         {
             _bridge.PushState();
@@ -690,11 +765,6 @@ public partial class MainWindow : Window
         }
 
         await Task.Run(() => _services.Updates.SyncLocalPendingRestart()).ConfigureAwait(true);
-        if (_services.Updates.ReadyToRestartVersion is not null)
-        {
-            await _services.Updates.EnsureReleaseNotesAsync().ConfigureAwait(true);
-        }
-
         _bridge.PushState();
 
         if (!_services.Updates.CheckOnStartup)

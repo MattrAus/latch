@@ -1,3 +1,4 @@
+using Latch.Core.Presets;
 using Latch.Core.Recipes;
 using Latch.Core.Regions;
 
@@ -13,6 +14,11 @@ public sealed class LatchConfig
 
     public List<AppLayoutRuleDto> AppRules { get; set; } = [];
 
+    public List<WorkspaceProfileDto> WorkspaceProfiles { get; set; } = [];
+
+    /// <summary>Global exe names that never match any app rule.</summary>
+    public List<string> RuleExcludeExeNames { get; set; } = [];
+
     public List<PresetDto> CustomPresets { get; set; } = [];
 
     public Dictionary<string, PresetDto> ActiveLayouts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -23,6 +29,22 @@ public sealed class LatchConfig
     /// <summary>Global RegisterHotKey bindings keyed by <see cref="HotkeyCatalog"/> action id.</summary>
     public Dictionary<string, HotkeyBindingDto> Shortcuts { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Soft spatial memory: key = "{exe}|{monitorKey}" → last snapped zone hint.
+    /// Never auto-places; only biases drag / Win+Arrow.
+    /// </summary>
+    public Dictionary<string, SpatialHintDto> SpatialHints { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class SpatialHintDto
+{
+    public int ZoneIndex { get; set; }
+
+    public string? LayoutName { get; set; }
+
+    public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class UpdatesSettingsDto
@@ -57,15 +79,27 @@ public sealed class GeneralSettingsDto
     /// <summary>Relaunch Latch elevated (and use a Highest-privilege logon task when StartWithWindows is on) for elevated games.</summary>
     public bool AlwaysRunAsAdmin { get; set; }
 
-    /// <summary>Hold Shift while dragging any window title bar to snap into the hovered zone.</summary>
-    public bool ShiftDragSnap { get; set; } = true;
+    /// <summary>When false, dragging never engages zone snap.</summary>
+    public bool DragSnapEnabled { get; set; } = true;
 
-    /// <summary>Maximizing a window snaps it to its current zone instead of covering the whole monitor (hold Shift while maximizing to bypass).</summary>
+    /// <summary>
+    /// Modifier chord required while dragging (Ctrl/Alt/Shift/Win bits).
+    /// <c>0</c> = snap on plain drag; default is Shift.
+    /// </summary>
+    public int DragSnapModifiers { get; set; } = HotkeyCatalog.ModShift;
+
+    /// <summary>Legacy mode string (<c>disabled</c>/<c>drag</c>/<c>shiftDrag</c>); migrated on load.</summary>
+    public string? DragSnapMode { get; set; }
+
+    /// <summary>Legacy bool; migrated on load.</summary>
+    public bool? ShiftDragSnap { get; set; }
+
+    /// <summary>Maximizing a window snaps it to its current zone instead of covering the whole monitor (hold Alt while maximizing to bypass).</summary>
     public bool SnapOnMaximize { get; set; } = true;
 
     /// <summary>
-    /// Hover the maximize / restore caption button to show Latch's zone flyout (Win11 Snap Layouts–style,
-    /// Latch-owned overlay — does not hook Explorer / ShellExperienceHost).
+    /// Hover maximize to show Latch's zone picker. While enabled, Windows' native snap-layouts flyout
+    /// is suppressed via EnableSnapAssistFlyout so the shell UI does not cover Latch.
     /// </summary>
     public bool CaptionSnapFlyout { get; set; } = true;
 
@@ -75,12 +109,24 @@ public sealed class GeneralSettingsDto
     /// <summary>Win+Arrow moves the focused window across Latch zones (WH_KEYBOARD_LL; suppresses Start Menu on chord).</summary>
     public bool WinArrowSnap { get; set; } = true;
 
+    /// <summary>Prefer empty zones over stacking when dragging or using Win+Arrow.</summary>
+    public bool PreferEmptyZones { get; set; } = true;
+
+    /// <summary>When a latched window vacates a zone, slide a seam-adjacent window into it (one hop).</summary>
+    public bool PackOnVacate { get; set; }
+
+    /// <summary>Remember last snapped zone per exe/monitor as a soft drag / Win+Arrow hint (never auto-places).</summary>
+    public bool SoftSpatialMemory { get; set; } = true;
+
     /// <summary>Gap in physical pixels around snapped windows (0 = edge-to-edge).</summary>
     public int ZoneGapPx { get; set; } = 0;
 }
 
 public sealed class AppLayoutRuleDto
 {
+    /// <summary>When false, the rule is kept but never fires. Defaults true for older configs.</summary>
+    public bool Enabled { get; set; } = true;
+
     public string ExeName { get; set; } = "";
 
     public string? ExePath { get; set; }
@@ -91,6 +137,9 @@ public sealed class AppLayoutRuleDto
 
     public int? TargetZoneIndex { get; set; }
 
+    /// <summary>Legacy aspect-pocket role (pocket | leftDock | rightDock). Mapped into TargetZoneIndex on load.</summary>
+    public string? TargetZoneRole { get; set; }
+
     public bool Flash { get; set; } = true;
 
     public bool RestoreOnClose { get; set; } = true;
@@ -100,13 +149,23 @@ public sealed class AppLayoutRuleDto
 
     public int? ForceSeconds { get; set; }
 
+    /// <summary>shown | focus | restore</summary>
+    public string Trigger { get; set; } = "shown";
+
+    public int DelayMs { get; set; }
+
+    public bool StealFocus { get; set; } = true;
+
+    public List<string> ExcludeExeNames { get; set; } = [];
+
     public AppLayoutRule ToRule() => new()
     {
+        Enabled = Enabled,
         ExeName = ExeName,
         ExePath = string.IsNullOrWhiteSpace(ExePath) ? null : ExePath,
         PresetName = PresetName,
         MonitorKey = MonitorKey,
-        TargetZoneIndex = TargetZoneIndex,
+        TargetZoneIndex = TargetZoneIndex ?? ResolveLegacyTargetZoneRole(TargetZoneRole),
         Flash = Flash,
         RestoreOnClose = RestoreOnClose,
         SnapMode = SnapMode?.ToLowerInvariant() switch
@@ -116,7 +175,66 @@ public sealed class AppLayoutRuleDto
             _ => AppSnapMode.Soft,
         },
         ForceSeconds = ForceSeconds,
+        Trigger = Trigger?.ToLowerInvariant() switch
+        {
+            "focus" => AppRuleTrigger.Focus,
+            "restore" => AppRuleTrigger.Restore,
+            _ => AppRuleTrigger.Shown,
+        },
+        DelayMs = Math.Max(0, DelayMs),
+        StealFocus = StealFocus,
+        ExcludeExeNames = ExcludeExeNames?
+            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Select(e => e.Trim())
+            .ToArray() ?? [],
     };
+
+    private static int? ResolveLegacyTargetZoneRole(string? role) =>
+        role?.Trim().ToLowerInvariant() switch
+        {
+            "leftdock" => 0,
+            "pocket" => 1,
+            "rightdock" => 2,
+            _ => null,
+        };
+}
+
+public sealed class WorkspaceProfileDto
+{
+    public string Name { get; set; } = "";
+
+    public List<WorkspacePlacementDto> Placements { get; set; } = [];
+
+    public WorkspaceProfile ToProfile() => new()
+    {
+        Name = Name,
+        Placements = Placements.Select(p => p.ToPlacement()).ToArray(),
+    };
+}
+
+public sealed class WorkspacePlacementDto
+{
+    public string ExeName { get; set; } = "";
+
+    public string? MonitorKey { get; set; }
+
+    public int ZoneIndex { get; set; }
+
+    public string? PresetName { get; set; }
+
+    public WorkspacePlacement ToPlacement() => new()
+    {
+        ExeName = ExeName,
+        MonitorKey = MonitorKey,
+        ZoneIndex = ZoneIndex,
+        PresetName = PresetName,
+    };
+}
+
+/// <summary>Legacy game-pocket JSON shape. Converted to Ultra-wide three-way on load.</summary>
+public sealed class AspectPocketDto
+{
+    public double AspectRatio { get; set; } = 16.0 / 9.0;
 }
 
 public sealed class PresetDto
@@ -125,10 +243,22 @@ public sealed class PresetDto
 
     public SplitDto? Splits { get; set; }
 
-    public RegionLayout ToLayout() =>
-        Splits is null
+    /// <summary>Legacy field — migrated to a three-column split tree in <see cref="ToLayout"/>.</summary>
+    public AspectPocketDto? AspectPocket { get; set; }
+
+    public RegionLayout ToLayout()
+    {
+        if (AspectPocket is not null)
+        {
+            // Former game-pocket layouts become an editable ultra-wide three-way split.
+            var migrated = BuiltinPresets.UltraWideThreeWay();
+            return RegionLayout.FromSplit(Name ?? migrated.Name, migrated.Splits!);
+        }
+
+        return Splits is null
             ? RegionLayout.FullMonitor(Name)
             : RegionLayout.FromSplit(Name, Splits.ToNode());
+    }
 
     public static PresetDto FromLayout(RegionLayout layout) => new()
     {
