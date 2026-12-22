@@ -215,7 +215,7 @@ export function AppPicker({
               setQuery("")
             }
           }}
-          className="w-(--anchor-width) min-w-[290px] max-w-[min(560px,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-lg p-0 shadow-lg"
+          className="w-(--anchor-width) min-w-[290px] max-w-[min(560px,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-lg p-0 shadow-none"
         >
           {/* Sticky search + browse */}
           <div className="flex items-center gap-1.5 border-b border-border/75 bg-popover p-2">

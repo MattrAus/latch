@@ -34,7 +34,6 @@ public partial class MainWindow : Window
     private static readonly MediaColor LightBackdropMedia = MediaColor.FromRgb(243, 243, 243);
     private static readonly DrawingColor DarkBackdropDrawing = DrawingColor.FromArgb(255, 32, 32, 32);
     private static readonly DrawingColor LightBackdropDrawing = DrawingColor.FromArgb(255, 243, 243, 243);
-    private static readonly DrawingColor TransparentDrawing = DrawingColor.FromArgb(0, 0, 0, 0);
 
     private readonly AppServices _services;
     private readonly WebUiBridge _bridge;
@@ -421,11 +420,16 @@ public partial class MainWindow : Window
         _effectiveIsDark = isDark;
         _micaEnabled = IsTransparencyEffectsEnabled();
 
+        // Keep the window chrome transparent for Mica, but paint WebView2 with an
+        // opaque backdrop. A transparent WebView default flashes white while menus
+        // and tooltips open, and box-shadows composite as a pale halo.
+        var webViewBackdrop = isDark ? DarkBackdropDrawing : LightBackdropDrawing;
+        DashboardWebView.DefaultBackgroundColor = webViewBackdrop;
+
         if (_micaEnabled)
         {
             Background = System.Windows.Media.Brushes.Transparent;
             RootGrid.Background = System.Windows.Media.Brushes.Transparent;
-            DashboardWebView.DefaultBackgroundColor = TransparentDrawing;
         }
         else
         {
@@ -433,7 +437,6 @@ public partial class MainWindow : Window
             bgBrush.Freeze();
             Background = bgBrush;
             RootGrid.Background = bgBrush;
-            DashboardWebView.DefaultBackgroundColor = isDark ? DarkBackdropDrawing : LightBackdropDrawing;
         }
 
         var hwnd = new WindowInteropHelper(this).Handle;
