@@ -6,6 +6,9 @@ contact_links:
   - name: Installation and updates
     url: https://github.com/MattrAus/latch/blob/main/docs/INSTALL.md
     about: Velopack setup, releases, and the current private update feed
+  - name: Report a security vulnerability
+    url: https://github.com/MattrAus/latch/security/advisories/new
+    about: Private report. Do not open a public issue for suspected vulnerabilities.
   - name: Sponsor Latch on GitHub
     url: https://github.com/sponsors/MattrAus
     about: Support ongoing development of Latch

@@ -5,6 +5,7 @@ First-party, zero-PII anonymous telemetry receiver for **Latch**.
 - **Zero personal data**: Never reads or stores IP addresses, usernames, machine names, window titles, `.exe` names, or file paths.
 - **Endpoints**:
   - `POST /v1/event` — receives anonymous `install`, `update`, and `heartbeat` snapshots from opted-in Latch clients (`https://.../v1/event`). Requires header `X-Latch-Ingest-Token` matching the `INGEST_TOKEN` secret.
+  - `POST /v1/forget` — deletes the stored install and event rows for one `installId` when the user turns telemetry off. Same ingest token and rate limits as `/v1/event`.
   - `GET /v1/stats` — returns live aggregate counts (total installs, 30-day active, version distribution, update events, setting adoption %, display aspect ratios). Protected by `Authorization: Bearer <STATS_BEARER_TOKEN>`.
   - `GET /health` — liveness probe.
 

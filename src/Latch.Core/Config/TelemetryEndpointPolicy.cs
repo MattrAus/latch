@@ -42,6 +42,42 @@ public static class TelemetryEndpointPolicy
                || string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase);
     }
 
+    public static string? ForgetUrlFromEventUrl(string eventEndpoint)
+    {
+        if (string.IsNullOrWhiteSpace(eventEndpoint)
+            || !Uri.TryCreate(eventEndpoint.Trim(), UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        var path = uri.AbsolutePath.TrimEnd('/');
+        if (!path.EndsWith("/v1/event", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var builder = new UriBuilder(uri)
+        {
+            Path = path[..^"/v1/event".Length] + "/v1/forget",
+        };
+        return builder.Uri.AbsoluteUri;
+    }
+
+    public static bool IsAllowedForget(string forgetEndpoint, string defaultEventEndpoint)
+    {
+        var expected = ForgetUrlFromEventUrl(defaultEventEndpoint);
+        if (expected is not null
+            && Uri.TryCreate(forgetEndpoint.Trim(), UriKind.Absolute, out var forgetUri)
+            && Uri.TryCreate(expected, UriKind.Absolute, out var builtinForget)
+            && Uri.Compare(forgetUri, builtinForget, UriComponents.AbsoluteUri, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0)
+        {
+            return true;
+        }
+
+        return IsAllowed(forgetEndpoint, "")
+               && forgetEndpoint.TrimEnd('/').EndsWith("/v1/forget", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool ShouldSendIngestToken(string endpoint, string defaultEndpoint)
     {
         if (string.IsNullOrWhiteSpace(endpoint)

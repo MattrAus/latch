@@ -17,7 +17,7 @@
     <Company>MattrAus</Company>
     <Authors>MattrAus</Authors>
     <Copyright>Copyright © 2026 MattrAus</Copyright>
-    <Description>Ultrawide window zones, aspect-locked layouts, and anti-cheat-safe borderless game pinning for Windows.</Description>
+    <Description>Ultrawide window zones, aspect-locked layouts, and no-injection borderless game pinning for Windows.</Description>
     <AssemblyName>Latch</AssemblyName>
     <StartupObject>Latch.App.App</StartupObject>
     <LatchTelemetryUrl Condition="'$(LatchTelemetryUrl)' == ''">https://latch-telemetry.mtr.gg/v1/event</LatchTelemetryUrl>

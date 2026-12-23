@@ -13,7 +13,8 @@ namespace Latch.App.Services;
 /// <summary>
 /// Strictly anonymous, consent-gated first-party telemetry client.
 /// Never transmits anything until FirstRunCompleted == true AND Telemetry.Enabled == true.
-/// Turning off telemetry immediately deletes the random InstallId from disk.
+/// Turning off telemetry immediately deletes the random InstallId from disk
+/// and asks the telemetry Worker to drop that install's stored rows.
 /// </summary>
 public sealed class TelemetryService : IDisposable
 {
@@ -75,6 +76,7 @@ public sealed class TelemetryService : IDisposable
 
     public void SetConsent(bool enabled)
     {
+        string? forgetInstallId = null;
         _config.UpdateTelemetry(t =>
         {
             t.Enabled = enabled;
@@ -87,10 +89,28 @@ public sealed class TelemetryService : IDisposable
             }
             else
             {
+                if (Guid.TryParse(t.InstallId, out _))
+                {
+                    forgetInstallId = t.InstallId;
+                }
+
                 t.InstallId = null;
                 t.LastReportedVersion = null;
             }
         });
+
+        if (!enabled)
+        {
+            lock (_gate)
+            {
+                _heartbeatTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            }
+
+            if (forgetInstallId is not null)
+            {
+                _ = ForgetInstallSafeAsync(forgetInstallId);
+            }
+        }
     }
 
     public string BuildPreviewJson()
@@ -219,6 +239,46 @@ public sealed class TelemetryService : IDisposable
         {
             // Never surface telemetry errors to the user.
         }
+    }
+
+    private async Task ForgetInstallSafeAsync(string installId)
+    {
+        try
+        {
+            await ForgetInstallAsync(installId, _disposeCts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Opt-out must still succeed locally if the Worker is unreachable.
+        }
+    }
+
+    private async Task ForgetInstallAsync(string installId, CancellationToken cancellationToken)
+    {
+        var eventEndpoint = EffectiveEndpointUrl;
+        var forgetEndpoint = TelemetryEndpointPolicy.ForgetUrlFromEventUrl(eventEndpoint);
+        if (string.IsNullOrWhiteSpace(forgetEndpoint)
+            || !TelemetryEndpointPolicy.IsAllowedForget(forgetEndpoint, CompiledDefaultEndpointUrl))
+        {
+            return;
+        }
+
+        var json = JsonSerializer.Serialize(new { installId }, CompactJson);
+        using var request = new HttpRequestMessage(HttpMethod.Post, forgetEndpoint)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.TryAddWithoutValidation("User-Agent", $"Latch/{AppVersion}");
+        request.Headers.TryAddWithoutValidation("X-Latch-Client", "1");
+        var forgetDefault = TelemetryEndpointPolicy.ForgetUrlFromEventUrl(CompiledDefaultEndpointUrl) ?? "";
+        if (!string.IsNullOrWhiteSpace(CompiledIngestToken)
+            && TelemetryEndpointPolicy.ShouldSendIngestToken(forgetEndpoint, forgetDefault))
+        {
+            request.Headers.TryAddWithoutValidation("X-Latch-Ingest-Token", CompiledIngestToken);
+        }
+
+        using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        _ = response.IsSuccessStatusCode;
     }
 
     private async Task<bool> SendPayloadAsync(

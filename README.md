@@ -4,7 +4,7 @@
 
 # Latch
 
-**Ultrawide window zones, aspect-locked layouts, and anti-cheat-safe borderless game pinning for Windows 10 & 11.**
+**Ultrawide window zones, aspect-locked layouts, and no-injection borderless game pinning for Windows 10 & 11.**
 
 [![CI](https://github.com/MattrAus/latch/actions/workflows/ci.yml/badge.svg)](https://github.com/MattrAus/latch/actions/workflows/ci.yml)
 [![Release](https://github.com/MattrAus/latch/actions/workflows/release.yml/badge.svg)](https://github.com/MattrAus/latch/releases)
@@ -50,8 +50,9 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
 
 1. Download **`Latch-win-Setup.exe`** from the [**latest GitHub Release**](https://github.com/MattrAus/latch/releases).
 2. Run `Latch-win-Setup.exe` — Latch installs per-user under `%LocalAppData%\Latch` (self-contained; no separate .NET runtime download required) and launches automatically.
-3. On first launch, choose startup, admin, and telemetry preferences, then click **Get Started**.
-4. Installed builds check GitHub Releases. While the repository is private, About Latch reports that updates are not public yet.
+3. The studio UI needs the **Microsoft Edge WebView2 Runtime**. Windows 11 usually already has it. On Windows 10, install the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Latch asks for it.
+4. On first launch, choose startup, admin, and telemetry preferences, then click **Get Started**.
+5. Installed builds check GitHub Releases. While the repository is private, About Latch reports that updates are not public yet.
 
 Installers are **not Authenticode-signed** yet. Windows SmartScreen may warn on first run — choose **More info → Run anyway** if you trust the GitHub Release. See [`docs/INSTALL.md`](docs/INSTALL.md) for packaging and update details.
 
@@ -105,18 +106,30 @@ Latch.exe --help
 
 ---
 
-## Anti-Cheat Safety & Privacy
+## Window management & Privacy
 
-- **100% Out-of-Process Win32** — Latch **never** calls `SetWindowsHookEx` with a DLL module handle, never uses `CreateRemoteThread` or `WriteProcessMemory`, and never reads game memory. Window tracking uses `SetWinEventHook(..., WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)` and standard `SetWindowPos` / `GetWindowLongPtr` calls, matching how Windows Explorer and FancyZones manage top-level HWNDs.
-- **Strictly Opt-In Anonymous Telemetry** — Nothing is ever sent before you complete setup, and turning off anonymous usage stats immediately deletes the local random `InstallId` GUID. Payloads contain **zero** personal data (no IP storage, no usernames, no machine names, no window titles, no `.exe` names, and no file paths) — click **Inspect payload** inside the app to view the exact JSON.
+- **No injection, same class of Win32 window management as FancyZones** — Latch **never** calls `SetWindowsHookEx` with a DLL module handle, never uses `CreateRemoteThread` or `WriteProcessMemory`, and never reads game memory. Window tracking uses `SetWinEventHook(..., WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)` and standard `SetWindowPos` / `GetWindowLongPtr` calls. Win+Arrow uses a low-level keyboard hook in the Latch process because Windows reserves that chord. Some anti-cheat products dislike any global hook, even without injection.
+- **Strictly Opt-In Anonymous Telemetry** — Nothing is ever sent before you complete setup. Turning stats off deletes the local random `InstallId` and asks the telemetry Worker to drop that install’s stored rows. Payloads contain **zero** personal data (no usernames, machine names, window titles, `.exe` names, or file paths). Cloudflare still sees request IPs at the edge. Click **Inspect payload** inside the app to view the exact JSON.
 
-Full details: [`docs/PRIVACY.md`](docs/PRIVACY.md).
+Full details: [`docs/PRIVACY.md`](docs/PRIVACY.md). Third-party components: [`NOTICE.md`](NOTICE.md). Security reports: [`SECURITY.md`](SECURITY.md).
+
+## Known limits
+
+- Exclusive fullscreen cannot be snapped. Games need **Borderless Windowed**.
+- Elevated games need Latch running as Administrator.
+- Some anti-cheat titles may block global hooks or window moves even though Latch does not inject.
+- FancyZones / PowerToys Snap can fight Latch for the same windows. Disable the other snap tool while using Latch.
+- Windows 10 needs the WebView2 Runtime if it is not already installed.
+- Builds are `win-x64` only. ARM64 Windows is not supported.
+- Mixed-DPI and unusual monitor arrangements can need a layout refresh after a display change.
+- Live game compatibility is not a certification. Exclusive fullscreen, kernel anti-cheat, and title-specific window quirks still apply.
 
 ---
 
 ## License & Support
 
-- **License:** [MIT License](LICENSE) · Publisher: **MattrAus**
+- **License:** [MIT License](LICENSE) · [Third-party notices](NOTICE.md) · Publisher: **MattrAus**
+- **Security:** [`SECURITY.md`](SECURITY.md)
 - **Help & Troubleshooting:** [`.github/SUPPORT.md`](.github/SUPPORT.md) · [Report a Bug](https://github.com/MattrAus/latch/issues/new?template=bug_report.yml) · [Request a Feature](https://github.com/MattrAus/latch/issues/new?template=feature_request.yml)
 - **Sponsor:** If Latch improves your ultrawide or gaming workflow, consider supporting ongoing development via [**GitHub Sponsors (@MattrAus)**](https://github.com/sponsors/MattrAus).
 
@@ -142,7 +155,10 @@ Full details: [`docs/PRIVACY.md`](docs/PRIVACY.md).
 ├── workers/
 │   └── latch-telemetry/     # Cloudflare Worker + D1 anonymous telemetry endpoint
 ├── build/                   # Local Velopack packaging & release-note extraction scripts
-└── docs/                    # Installation, privacy & architecture notes
+├── docs/                    # Installation, privacy & architecture notes
+├── LICENSE
+├── NOTICE.md
+└── SECURITY.md
 ```
 
 ### Build, Test & Package Locally

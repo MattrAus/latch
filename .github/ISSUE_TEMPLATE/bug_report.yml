@@ -81,5 +81,5 @@ body:
     id: logs
     attributes:
       label: Logs or screenshots
-      description: Optional. About Latch and Preferences can open the logs folder. Do not paste tokens or personal file paths you do not want public.
+      description: Optional. Preferences can open the logs folder. GitHub issues are public. Do not paste tokens, window titles, or personal file paths you do not want published.
       render: shell
