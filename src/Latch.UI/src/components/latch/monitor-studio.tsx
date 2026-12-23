@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
 import {
@@ -85,6 +86,30 @@ interface DraggedStageWindow {
   hwnd: string
   sourceMonitorKey: string
   sourceZoneIndex: number
+}
+
+function zoneDropTargetAtPoint(
+  clientX: number,
+  clientY: number
+): ZonePickerTarget | null {
+  const zones = document.querySelectorAll<HTMLElement>("[data-zone-drop]")
+  for (const zone of zones) {
+    const rect = zone.getBoundingClientRect()
+    if (
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    ) {
+      const monitorKey = zone.dataset.monitorKey
+      const zoneIndex = Number(zone.dataset.zoneIndex)
+      if (monitorKey && Number.isFinite(zoneIndex)) {
+        return { monitorKey, zoneIndex }
+      }
+    }
+  }
+
+  return null
 }
 
 const ZONE_APP_ROW_MAX = 6
@@ -395,8 +420,45 @@ function MonitorBezel({
             }
 
             return (
-              <Popover
+              <div
                 key={`${monitor.key}-${zone.index}`}
+                data-zone-drop=""
+                data-monitor-key={monitor.key}
+                data-zone-index={zone.index}
+                style={{
+                  left: `${leftPct}%`,
+                  top: `${topPct}%`,
+                  width: `${widthPct}%`,
+                  height: `${heightPct}%`,
+                }}
+                className="group/zone absolute p-[3px] text-left"
+                onDragOver={(e: DragEvent<HTMLDivElement>) => {
+                  if (!draggedWindow) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = "move"
+                  if (
+                    dropTarget?.monitorKey !== monitor.key ||
+                    dropTarget.zoneIndex !== zone.index
+                  ) {
+                    onDropTargetChange({
+                      monitorKey: monitor.key,
+                      zoneIndex: zone.index,
+                    })
+                  }
+                }}
+                onDrop={(e: DragEvent<HTMLDivElement>) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  const hwnd =
+                    draggedWindow?.hwnd || e.dataTransfer.getData("text/plain")
+                  onDropTargetChange(null)
+                  onDragEndWindow()
+                  if (hwnd) {
+                    onDropWindowToZone(hwnd, monitor.key, zone.index)
+                  }
+                }}
+              >
+              <Popover
                 open={isPickerOpen}
                 onOpenChange={(open) => {
                   if (open) {
@@ -424,56 +486,13 @@ function MonitorBezel({
                         e.stopPropagation()
                         onSelect()
                       }}
-                      onDragOver={(e: DragEvent<HTMLButtonElement>) => {
-                        if (!draggedWindow) return
-                        e.preventDefault()
-                        e.dataTransfer.dropEffect = "move"
-                        if (
-                          dropTarget?.monitorKey !== monitor.key ||
-                          dropTarget.zoneIndex !== zone.index
-                        ) {
-                          onDropTargetChange({
-                            monitorKey: monitor.key,
-                            zoneIndex: zone.index,
-                          })
-                        }
-                      }}
-                      onDragLeave={(e: DragEvent<HTMLButtonElement>) => {
-                        if (
-                          !e.currentTarget.contains(
-                            e.relatedTarget as Node | null
-                          ) &&
-                          dropTarget?.monitorKey === monitor.key &&
-                          dropTarget.zoneIndex === zone.index
-                        ) {
-                          onDropTargetChange(null)
-                        }
-                      }}
-                      onDrop={(e: DragEvent<HTMLButtonElement>) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        const hwnd =
-                          draggedWindow?.hwnd ||
-                          e.dataTransfer.getData("text/plain")
-                        onDropTargetChange(null)
-                        onDragEndWindow()
-                        if (hwnd) {
-                          onDropWindowToZone(hwnd, monitor.key, zone.index)
-                        }
-                      }}
-                      style={{
-                        left: `${leftPct}%`,
-                        top: `${topPct}%`,
-                        width: `${widthPct}%`,
-                        height: `${heightPct}%`,
-                      }}
-                      className="group/zone absolute p-[3px] text-left outline-none"
+                      className="absolute inset-0 z-0 outline-none"
                     />
                   }
-                >
+                />
                   <div
                     className={cn(
-                      "relative flex size-full flex-col justify-between overflow-hidden rounded-[5px] border p-2 transition-all duration-150",
+                      "pointer-events-none relative z-10 flex size-full flex-col justify-between overflow-hidden rounded-[5px] border p-2 transition-all duration-150",
                       isDropTarget
                         ? "border-dashed border-primary bg-primary/[0.22] ring-2 ring-primary/45"
                         : isExternallyHighlighted || isPickerOpen
@@ -526,26 +545,83 @@ function MonitorBezel({
                           return (
                             <div
                               key={win.hwnd}
-                              draggable
-                              onDragStart={(e) => {
+                              onPointerDown={(e: ReactPointerEvent<HTMLDivElement>) => {
+                                if (e.button !== 0) return
                                 e.stopPropagation()
-                                onZonePickerChange(null)
-                                e.dataTransfer.effectAllowed = "move"
-                                e.dataTransfer.setData("text/plain", win.hwnd)
-                                onDragStartWindow({
-                                  hwnd: win.hwnd,
-                                  sourceMonitorKey: monitor.key,
-                                  sourceZoneIndex: zone.index,
-                                })
+                                e.currentTarget.setPointerCapture(e.pointerId)
+                                e.currentTarget.dataset.dragOriginX = String(e.clientX)
+                                e.currentTarget.dataset.dragOriginY = String(e.clientY)
+                                e.currentTarget.dataset.dragStarted = "false"
                               }}
-                              onDragEnd={() => {
+                              onPointerMove={(e: ReactPointerEvent<HTMLDivElement>) => {
+                                if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                                const originX = Number(e.currentTarget.dataset.dragOriginX)
+                                const originY = Number(e.currentTarget.dataset.dragOriginY)
+                                if (
+                                  e.currentTarget.dataset.dragStarted !== "true" &&
+                                  Math.hypot(e.clientX - originX, e.clientY - originY) < 5
+                                ) {
+                                  return
+                                }
+
+                                if (e.currentTarget.dataset.dragStarted !== "true") {
+                                  e.currentTarget.dataset.dragStarted = "true"
+                                  onZonePickerChange(null)
+                                  onDragStartWindow({
+                                    hwnd: win.hwnd,
+                                    sourceMonitorKey: monitor.key,
+                                    sourceZoneIndex: zone.index,
+                                  })
+                                }
+
+                                const target = zoneDropTargetAtPoint(e.clientX, e.clientY)
+                                if (
+                                  target &&
+                                  (dropTarget?.monitorKey !== target.monitorKey ||
+                                    dropTarget.zoneIndex !== target.zoneIndex)
+                                ) {
+                                  onDropTargetChange(target)
+                                } else if (!target && dropTarget) {
+                                  onDropTargetChange(null)
+                                }
+                              }}
+                              onPointerUp={(e: ReactPointerEvent<HTMLDivElement>) => {
+                                if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                                e.currentTarget.releasePointerCapture(e.pointerId)
+                                const started = e.currentTarget.dataset.dragStarted === "true"
+                                e.currentTarget.dataset.dragStarted = "false"
+                                if (!started) {
+                                  onSelect()
+                                  onZonePickerChange({
+                                    monitorKey: monitor.key,
+                                    zoneIndex: zone.index,
+                                  })
+                                  return
+                                }
+
+                                const target = zoneDropTargetAtPoint(e.clientX, e.clientY)
+                                onDropTargetChange(null)
+                                onDragEndWindow()
+                                if (
+                                  target &&
+                                  (target.monitorKey !== monitor.key ||
+                                    target.zoneIndex !== zone.index)
+                                ) {
+                                  onDropWindowToZone(
+                                    win.hwnd,
+                                    target.monitorKey,
+                                    target.zoneIndex
+                                  )
+                                }
+                              }}
+                              onPointerCancel={() => {
                                 onDropTargetChange(null)
                                 onDragEndWindow()
                               }}
                               title={`${win.appName?.trim() || win.title} — drag to move to another zone, or click for options`}
                               className={cn(
                                 appRowDensity.rowClass,
-                                "group/app cursor-grab transition-opacity active:cursor-grabbing",
+                                "group/app pointer-events-auto cursor-grab transition-opacity active:cursor-grabbing",
                                 isBeingDragged && "opacity-45"
                               )}
                             >
@@ -607,7 +683,6 @@ function MonitorBezel({
                       ) : null}
                     </div>
                   </div>
-                </PopoverTrigger>
                 <PopoverContent
                   align="start"
                   side="bottom"
@@ -820,6 +895,7 @@ function MonitorBezel({
                   })()}
                 </PopoverContent>
               </Popover>
+              </div>
             )
           })}
       </div>
