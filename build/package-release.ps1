@@ -1,4 +1,4 @@
-﻿# Local Velopack packaging (no GitHub upload). Requires: .NET 9 SDK, pnpm, vpk 1.2.161
+﻿# Local Velopack packaging (no GitHub upload). Requires: .NET 10 SDK, pnpm, vpk 1.2.161
 # Default version matches Latch.App.csproj (0.x pre-release until 1.0).
 # Use -Configuration Debug for a private-repo update test build (reads LATCH_GITHUB_TOKEN
 # from %AppData%\Latch\.env.development — never baked into the package).

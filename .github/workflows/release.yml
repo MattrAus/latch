@@ -30,7 +30,7 @@ permissions:
 env:
   VPK_VERSION: "1.2.161"
   VELOPACK_PACK_ID: "Latch"
-  DOTNET_VERSION: "9.0.x"
+  DOTNET_VERSION: "10.0.x"
   NODE_VERSION: "22"
 
 jobs:

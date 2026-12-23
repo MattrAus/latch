@@ -9,7 +9,7 @@
 [![CI](https://github.com/MattrAus/latch/actions/workflows/ci.yml/badge.svg)](https://github.com/MattrAus/latch/actions/workflows/ci.yml)
 [![Release](https://github.com/MattrAus/latch/actions/workflows/release.yml/badge.svg)](https://github.com/MattrAus/latch/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20(x64)-0078D4)
-![Runtime](https://img.shields.io/badge/.NET-9.0%20self--contained-512BD4)
+![Runtime](https://img.shields.io/badge/.NET-10.0%20self--contained-512BD4)
 [![Sponsor](https://img.shields.io/badge/sponsor-MattrAus-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/MattrAus)
 
 </div>
@@ -126,7 +126,7 @@ Full details: [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
 ### Prerequisites
 - Windows 10 / 11 (`x64`)
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Node.js 22+](https://nodejs.org/) & [pnpm 10+](https://pnpm.io/)
 - *(Optional, for installer packaging)* Velopack CLI: `dotnet tool install -g vpk --version 1.2.161`
 
@@ -134,7 +134,7 @@ Full details: [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
 ```text
 ├── src/
-│   ├── Latch.Core/          # Pure .NET 9 layout tree, aspect solver, navigation & config math
+│   ├── Latch.Core/          # Pure .NET 10 layout tree, aspect solver, navigation & config math
 │   ├── Latch.App/           # WPF desktop host, Win32 services, overlays & WebView2 bridge
 │   └── Latch.UI/            # React 19 + TypeScript + Vite + Tailwind v4 + Base UI studio
 ├── tests/
