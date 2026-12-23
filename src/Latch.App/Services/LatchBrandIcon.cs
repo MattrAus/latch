@@ -72,6 +72,14 @@ public static class LatchBrandIcon
         return new Icon(stream);
     }
 
+    public static string CreatePngDataUrl(MarkPalette palette, int size)
+    {
+        using var bitmap = Render(size, palette);
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+    }
+
     public static System.Windows.Media.Imaging.BitmapSource CreateBitmapSource(MarkPalette palette, int size)
     {
         using var bitmap = Render(size, palette);

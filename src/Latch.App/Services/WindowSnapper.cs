@@ -914,18 +914,27 @@ public sealed class WindowSnapper(
     {
         excludeHwnd = WindowPlacement.GetRoot(excludeHwnd);
         var centers = new List<(double X, double Y)>();
-        foreach (var win in GetOpenSnappableWindows())
+        var seen = new HashSet<IntPtr>();
+        NativeMethods.EnumWindows((hwnd, _) =>
         {
-            if (win.Hwnd == excludeHwnd || IsLatchMainWindow(win.Hwnd) || NativeMethods.IsIconic(win.Hwnd))
+            var root = WindowPlacement.GetRoot(hwnd);
+            if (!seen.Add(root)
+                || root == excludeHwnd
+                || IsLatchMainWindow(root)
+                || NativeMethods.IsIconic(root)
+                || !IsSnappable(root)
+                || string.IsNullOrWhiteSpace(TryGetTitle(root)))
             {
-                continue;
+                return true;
             }
 
-            if (WindowPlacement.TryGetCenter(win.Hwnd, out var x, out var y))
+            if (WindowPlacement.TryGetCenter(root, out var x, out var y))
             {
                 centers.Add((x, y));
             }
-        }
+
+            return true;
+        }, IntPtr.Zero);
 
         return ZoneOccupancy.BuildOccupiedSet(leaves, centers);
     }

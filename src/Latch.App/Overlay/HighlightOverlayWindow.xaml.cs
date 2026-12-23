@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -36,6 +37,8 @@ public partial class HighlightOverlayWindow : Window
     private static readonly Duration StateFadeDuration = new(TimeSpan.FromMilliseconds(125));
     private static readonly Duration DismissDuration = new(TimeSpan.FromMilliseconds(100));
     private static readonly Duration LandingDuration = new(TimeSpan.FromMilliseconds(150));
+    private static readonly WpfFontFamily DisplayFont = new("Segoe UI Variable Display, Segoe UI");
+    private static readonly WpfFontFamily TextFont = new("Segoe UI Variable Text, Segoe UI");
     private static readonly WpfFontFamily MonoFont = new("Cascadia Mono, Consolas, Segoe UI");
 
     private readonly WindowsThemeService _theme;
@@ -606,8 +609,11 @@ public partial class HighlightOverlayWindow : Window
 
             var cardFill = new SolidColorBrush(ResolveCardFill(isTarget, mode));
             var cardStroke = new SolidColorBrush(ResolveCardStroke(isTarget, mode));
+            var plaqueFill = new SolidColorBrush(ResolvePlaqueFill(isTarget, mode));
+            var plaqueStroke = new SolidColorBrush(ResolvePlaqueStroke(isTarget, mode));
             var titleBrush = new SolidColorBrush(ResolveTitleColor(isTarget, mode));
             var dimsBrush = new SolidColorBrush(ResolveDimsColor(isTarget, mode));
+            var dimsSeparatorBrush = new SolidColorBrush(ResolveDimsSeparatorColor(isTarget, mode));
             var aspectFill = new SolidColorBrush(ResolveAspectFill(isTarget, mode));
             var aspectStroke = new SolidColorBrush(ResolveAspectStroke(isTarget, mode));
             var aspectTextBrush = new SolidColorBrush(ResolveAspectTextColor(isTarget, mode));
@@ -631,116 +637,126 @@ public partial class HighlightOverlayWindow : Window
             var hPx = (int)Math.Round(leaf.Height);
             var aspectLabel = DescribeZoneAspect(wPx, hPx);
 
-            var isMicro = rect.Width < 112 || rect.Height < 54;
+            var isMicro = rect.Width < 116 || rect.Height < 58;
             if (isMicro)
             {
-                if (rect.Width >= 32 && rect.Height >= 28)
+                if (rect.Width >= 36 && rect.Height >= 30)
                 {
                     var microNumeral = new TextBlock
                     {
                         Text = $"{i + 1}",
-                        FontFamily = monoFont,
+                        FontFamily = TextFont,
                         FontSize = 12.5,
-                        FontWeight = FontWeights.Bold,
-                        Foreground = aspectTextBrush,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = titleBrush,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center,
                         IsHitTestVisible = false,
                     };
+                    Typography.SetNumeralAlignment(microNumeral, FontNumeralAlignment.Tabular);
 
-                    var microPill = new Border
+                    var microPlaque = new Border
                     {
-                        CornerRadius = new CornerRadius(6),
+                        CornerRadius = new CornerRadius(7),
                         BorderThickness = new Thickness(1.0),
-                        Padding = new Thickness(7, 2, 7, 2),
+                        Padding = new Thickness(8, 2, 8, 2),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Background = aspectFill,
-                        BorderBrush = aspectStroke,
+                        Background = plaqueFill,
+                        BorderBrush = plaqueStroke,
+                        UseLayoutRounding = true,
+                        SnapsToDevicePixels = true,
                         RenderTransformOrigin = new WpfPoint(0.5, 0.5),
                         RenderTransform = contentScale,
                         IsHitTestVisible = false,
                         Child = microNumeral,
                     };
 
-                    cardBorder.Child = microPill;
+                    cardBorder.Child = microPlaque;
                 }
             }
             else
             {
-                // Exact LeafCardVisual layout from RegionEditorWindow:
-                // Centered infoStack directly on the translucent rounded card (no inner dark box),
-                // bold "Zone N" title, and monospace "W × H" + pill aspect badge underneath.
+                var isCompact = rect.Width < 176 || rect.Height < 96;
+                var isVeryCompact = rect.Width < 136 || rect.Height < 78;
+
                 var infoStack = new StackPanel
                 {
                     Orientation = WpfOrientation.Vertical,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
-                    RenderTransformOrigin = new WpfPoint(0.5, 0.5),
-                    RenderTransform = contentScale,
                     IsHitTestVisible = false,
                 };
 
                 var titleText = new TextBlock
                 {
                     Text = $"Zone {i + 1}",
-                    FontSize = rect.Width < 132 || rect.Height < 84 ? 15.5 : 19.5,
-                    FontWeight = FontWeights.Bold,
+                    FontFamily = DisplayFont,
+                    FontSize = isVeryCompact ? 14.5 : (isCompact ? 16.5 : 19.0),
+                    FontWeight = FontWeights.SemiBold,
                     Foreground = titleBrush,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     IsHitTestVisible = false,
                 };
                 infoStack.Children.Add(titleText);
 
-                if (rect.Height >= 72)
+                if (rect.Height >= 80)
                 {
-                    var compactStack = rect.Width < 180;
+                    var compactStack = rect.Width < 200;
                     var telemetryPanel = new StackPanel
                     {
                         Orientation = compactStack ? WpfOrientation.Vertical : WpfOrientation.Horizontal,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Margin = new Thickness(0, 5, 0, 0),
+                        Margin = new Thickness(0, isCompact ? 4 : 5, 0, 0),
                         IsHitTestVisible = false,
                     };
 
                     var dimensionsText = new TextBlock
                     {
-                        Text = $"{wPx} × {hPx}",
-                        FontFamily = monoFont,
-                        FontSize = rect.Width < 132 ? 11.5 : 12.5,
-                        FontWeight = FontWeights.SemiBold,
+                        FontFamily = TextFont,
+                        FontSize = isVeryCompact ? 11.0 : (isCompact ? 11.5 : 12.0),
+                        FontWeight = FontWeights.Normal,
                         Foreground = dimsBrush,
                         VerticalAlignment = VerticalAlignment.Center,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         IsHitTestVisible = false,
                     };
+                    Typography.SetNumeralAlignment(dimensionsText, FontNumeralAlignment.Tabular);
+                    dimensionsText.Inlines.Add(new Run(wPx.ToString(CultureInfo.InvariantCulture)));
+                    dimensionsText.Inlines.Add(new Run(" × ") { Foreground = dimsSeparatorBrush });
+                    dimensionsText.Inlines.Add(new Run(hPx.ToString(CultureInfo.InvariantCulture)));
                     telemetryPanel.Children.Add(dimensionsText);
 
-                    if (!string.IsNullOrEmpty(aspectLabel) && (!compactStack || rect.Height >= 104))
+                    if (!string.IsNullOrEmpty(aspectLabel) && (!compactStack || rect.Height >= 114))
                     {
                         var aspectText = new TextBlock
                         {
                             Text = aspectLabel,
-                            FontFamily = monoFont,
-                            FontSize = 11.5,
-                            FontWeight = FontWeights.Bold,
+                            FontFamily = TextFont,
+                            FontSize = isCompact ? 10.5 : 11.0,
+                            FontWeight = FontWeights.SemiBold,
                             Foreground = aspectTextBrush,
                             VerticalAlignment = VerticalAlignment.Center,
                             HorizontalAlignment = HorizontalAlignment.Center,
                             IsHitTestVisible = false,
                         };
+                        Typography.SetNumeralAlignment(aspectText, FontNumeralAlignment.Tabular);
 
                         var aspectBadge = new Border
                         {
-                            CornerRadius = new CornerRadius(999),
+                            CornerRadius = new CornerRadius(isCompact ? 5 : 6),
                             BorderThickness = new Thickness(1.0),
-                            Padding = new Thickness(8, 2, 8, 2),
+                            Padding = isCompact
+                                ? new Thickness(6, 1.5, 6, 1.5)
+                                : new Thickness(7, 2, 7, 2),
                             Margin = compactStack
                                 ? new Thickness(0, 4, 0, 0)
-                                : new Thickness(8, 0, 0, 0),
+                                : new Thickness(isCompact ? 7 : 8, 0, 0, 0),
                             Background = aspectFill,
                             BorderBrush = aspectStroke,
+                            UseLayoutRounding = true,
+                            SnapsToDevicePixels = true,
                             VerticalAlignment = VerticalAlignment.Center,
                             HorizontalAlignment = HorizontalAlignment.Center,
                             IsHitTestVisible = false,
@@ -752,7 +768,28 @@ public partial class HighlightOverlayWindow : Window
                     infoStack.Children.Add(telemetryPanel);
                 }
 
-                cardBorder.Child = infoStack;
+                var labelPlaque = new Border
+                {
+                    CornerRadius = new CornerRadius(isCompact ? 10 : 12),
+                    BorderThickness = new Thickness(1.0),
+                    Padding = isVeryCompact
+                        ? new Thickness(10, 5, 10, 5)
+                        : (isCompact
+                            ? new Thickness(12, 7, 12, 7)
+                            : new Thickness(16, 10, 16, 10)),
+                    Background = plaqueFill,
+                    BorderBrush = plaqueStroke,
+                    UseLayoutRounding = true,
+                    SnapsToDevicePixels = true,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    RenderTransformOrigin = new WpfPoint(0.5, 0.5),
+                    RenderTransform = contentScale,
+                    IsHitTestVisible = false,
+                    Child = infoStack,
+                };
+
+                cardBorder.Child = labelPlaque;
             }
 
             Canvas.SetLeft(cardBorder, rect.X);
@@ -764,8 +801,11 @@ public partial class HighlightOverlayWindow : Window
                 rect,
                 cardFill,
                 cardStroke,
+                plaqueFill,
+                plaqueStroke,
                 titleBrush,
                 dimsBrush,
+                dimsSeparatorBrush,
                 aspectFill,
                 aspectStroke,
                 aspectTextBrush,
@@ -1136,8 +1176,11 @@ public partial class HighlightOverlayWindow : Window
 
         var targetCardFill = ResolveCardFill(isTarget, _renderedMode);
         var targetCardStroke = ResolveCardStroke(isTarget, _renderedMode);
+        var targetPlaqueFill = ResolvePlaqueFill(isTarget, _renderedMode);
+        var targetPlaqueStroke = ResolvePlaqueStroke(isTarget, _renderedMode);
         var targetTitle = ResolveTitleColor(isTarget, _renderedMode);
         var targetDims = ResolveDimsColor(isTarget, _renderedMode);
+        var targetDimsSep = ResolveDimsSeparatorColor(isTarget, _renderedMode);
         var targetAspectFill = ResolveAspectFill(isTarget, _renderedMode);
         var targetAspectStroke = ResolveAspectStroke(isTarget, _renderedMode);
         var targetAspectText = ResolveAspectTextColor(isTarget, _renderedMode);
@@ -1147,8 +1190,11 @@ public partial class HighlightOverlayWindow : Window
         {
             SetColorImmediate(visual.CardFill, targetCardFill);
             SetColorImmediate(visual.CardStroke, targetCardStroke);
+            SetColorImmediate(visual.PlaqueFill, targetPlaqueFill);
+            SetColorImmediate(visual.PlaqueStroke, targetPlaqueStroke);
             SetColorImmediate(visual.TitleBrush, targetTitle);
             SetColorImmediate(visual.DimsBrush, targetDims);
+            SetColorImmediate(visual.DimsSeparatorBrush, targetDimsSep);
             SetColorImmediate(visual.AspectFill, targetAspectFill);
             SetColorImmediate(visual.AspectStroke, targetAspectStroke);
             SetColorImmediate(visual.AspectTextBrush, targetAspectText);
@@ -1158,8 +1204,11 @@ public partial class HighlightOverlayWindow : Window
 
         AnimateColor(visual.CardFill, targetCardFill, StateFadeDuration);
         AnimateColor(visual.CardStroke, targetCardStroke, StateFadeDuration);
+        AnimateColor(visual.PlaqueFill, targetPlaqueFill, StateFadeDuration);
+        AnimateColor(visual.PlaqueStroke, targetPlaqueStroke, StateFadeDuration);
         AnimateColor(visual.TitleBrush, targetTitle, StateFadeDuration);
         AnimateColor(visual.DimsBrush, targetDims, StateFadeDuration);
+        AnimateColor(visual.DimsSeparatorBrush, targetDimsSep, StateFadeDuration);
         AnimateColor(visual.AspectFill, targetAspectFill, StateFadeDuration);
         AnimateColor(visual.AspectStroke, targetAspectStroke, StateFadeDuration);
         AnimateColor(visual.AspectTextBrush, targetAspectText, StateFadeDuration);
@@ -1229,6 +1278,38 @@ public partial class HighlightOverlayWindow : Window
         };
     }
 
+    private MediaColor ResolvePlaqueFill(bool isTarget, OverlayVisualMode mode)
+    {
+        if (isTarget)
+        {
+            return _palette.PlaqueActiveFill;
+        }
+
+        return mode switch
+        {
+            OverlayVisualMode.Flash => _palette.PlaqueFlashFill,
+            OverlayVisualMode.Preview => _palette.PlaquePreviewFill,
+            OverlayVisualMode.DragHover => _palette.PlaqueIdleFill,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
+        };
+    }
+
+    private MediaColor ResolvePlaqueStroke(bool isTarget, OverlayVisualMode mode)
+    {
+        if (isTarget)
+        {
+            return _palette.PlaqueActiveStroke;
+        }
+
+        return mode switch
+        {
+            OverlayVisualMode.Flash => _palette.PlaqueFlashStroke,
+            OverlayVisualMode.Preview => _palette.PlaquePreviewStroke,
+            OverlayVisualMode.DragHover => _palette.PlaqueIdleStroke,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
+        };
+    }
+
     private MediaColor ResolveTitleColor(bool isTarget, OverlayVisualMode mode)
     {
         if (isTarget)
@@ -1261,6 +1342,22 @@ public partial class HighlightOverlayWindow : Window
         };
     }
 
+    private MediaColor ResolveDimsSeparatorColor(bool isTarget, OverlayVisualMode mode)
+    {
+        if (isTarget)
+        {
+            return _palette.DimsSepActiveText;
+        }
+
+        return mode switch
+        {
+            OverlayVisualMode.Flash => _palette.DimsSepFlashText,
+            OverlayVisualMode.Preview => _palette.DimsSepFlashText,
+            OverlayVisualMode.DragHover => _palette.DimsSepIdleText,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
+        };
+    }
+
     private MediaColor ResolveAspectFill(bool isTarget, OverlayVisualMode mode)
     {
         if (isTarget)
@@ -1270,7 +1367,7 @@ public partial class HighlightOverlayWindow : Window
 
         return mode switch
         {
-            OverlayVisualMode.Flash => _palette.AspectIdleFill,
+            OverlayVisualMode.Flash => _palette.AspectFlashFill,
             OverlayVisualMode.Preview => _palette.AspectPreviewFill,
             OverlayVisualMode.DragHover => _palette.AspectIdleFill,
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
@@ -1286,7 +1383,7 @@ public partial class HighlightOverlayWindow : Window
 
         return mode switch
         {
-            OverlayVisualMode.Flash => _palette.AspectIdleStroke,
+            OverlayVisualMode.Flash => _palette.AspectFlashStroke,
             OverlayVisualMode.Preview => _palette.AspectPreviewStroke,
             OverlayVisualMode.DragHover => _palette.AspectIdleStroke,
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
@@ -1302,7 +1399,7 @@ public partial class HighlightOverlayWindow : Window
 
         return mode switch
         {
-            OverlayVisualMode.Flash => _palette.AspectIdleText,
+            OverlayVisualMode.Flash => _palette.AspectFlashText,
             OverlayVisualMode.Preview => _palette.AspectPreviewText,
             OverlayVisualMode.DragHover => _palette.AspectIdleText,
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
@@ -1579,20 +1676,34 @@ public partial class HighlightOverlayWindow : Window
             CardPreviewStroke: WindowsThemeService.WithAlpha(accentBright, 185),
             CardIdleStroke: MediaColor.FromArgb(135, 71, 85, 105),
             CardActiveStroke: accentBright,
+            PlaqueIdleFill: MediaColor.FromArgb(196, 15, 19, 28),
+            PlaqueFlashFill: MediaColor.FromArgb(204, 15, 19, 28),
+            PlaquePreviewFill: MediaColor.FromArgb(208, 15, 19, 28),
+            PlaqueActiveFill: MediaColor.FromArgb(218, 15, 20, 30),
+            PlaqueIdleStroke: MediaColor.FromArgb(38, 255, 255, 255),
+            PlaqueFlashStroke: MediaColor.FromArgb(50, 255, 255, 255),
+            PlaquePreviewStroke: WindowsThemeService.WithAlpha(accentBright, 95),
+            PlaqueActiveStroke: WindowsThemeService.WithAlpha(accentBright, 155),
             TitleActiveText: MediaColor.FromArgb(255, 248, 250, 252),
             TitleFlashText: MediaColor.FromArgb(245, 241, 245, 249),
-            TitleIdleText: MediaColor.FromArgb(205, 203, 213, 225),
-            DimsActiveText: MediaColor.FromArgb(245, 226, 232, 240),
-            DimsFlashText: MediaColor.FromArgb(235, 203, 213, 225),
-            DimsIdleText: MediaColor.FromArgb(215, 148, 163, 184),
-            AspectIdleFill: MediaColor.FromArgb(140, 15, 23, 42),
-            AspectPreviewFill: MediaColor.FromArgb(145, 15, 23, 42),
-            AspectActiveFill: WindowsThemeService.WithAlpha(accentDark, 155),
-            AspectIdleStroke: MediaColor.FromArgb(110, 100, 116, 139),
-            AspectPreviewStroke: WindowsThemeService.WithAlpha(accentBright, 130),
-            AspectActiveStroke: WindowsThemeService.WithAlpha(accentBright, 175),
-            AspectIdleText: MediaColor.FromArgb(230, 203, 213, 225),
-            AspectPreviewText: MediaColor.FromArgb(240, 226, 232, 240),
+            TitleIdleText: MediaColor.FromArgb(218, 226, 232, 240),
+            DimsActiveText: MediaColor.FromArgb(192, 226, 232, 240),
+            DimsFlashText: MediaColor.FromArgb(178, 203, 213, 225),
+            DimsIdleText: MediaColor.FromArgb(168, 186, 199, 214),
+            DimsSepActiveText: MediaColor.FromArgb(126, 148, 163, 184),
+            DimsSepFlashText: MediaColor.FromArgb(115, 148, 163, 184),
+            DimsSepIdleText: MediaColor.FromArgb(100, 148, 163, 184),
+            AspectIdleFill: MediaColor.FromArgb(24, 255, 255, 255),
+            AspectFlashFill: MediaColor.FromArgb(28, 255, 255, 255),
+            AspectPreviewFill: WindowsThemeService.WithAlpha(accentDark, 90),
+            AspectActiveFill: WindowsThemeService.WithAlpha(accentDark, 140),
+            AspectIdleStroke: MediaColor.FromArgb(46, 255, 255, 255),
+            AspectFlashStroke: MediaColor.FromArgb(54, 255, 255, 255),
+            AspectPreviewStroke: WindowsThemeService.WithAlpha(accentBright, 105),
+            AspectActiveStroke: WindowsThemeService.WithAlpha(accentBright, 150),
+            AspectIdleText: MediaColor.FromArgb(210, 203, 213, 225),
+            AspectFlashText: MediaColor.FromArgb(228, 218, 226, 236),
+            AspectPreviewText: MediaColor.FromArgb(238, 226, 232, 240),
             AspectActiveText: MediaColor.FromArgb(255, 248, 250, 252),
             GlideFrameFill: WindowsThemeService.WithAlpha(accentDark, 28),
             GlideFrameStroke: accentBright,
@@ -1622,19 +1733,33 @@ public partial class HighlightOverlayWindow : Window
         MediaColor CardPreviewStroke,
         MediaColor CardIdleStroke,
         MediaColor CardActiveStroke,
+        MediaColor PlaqueIdleFill,
+        MediaColor PlaqueFlashFill,
+        MediaColor PlaquePreviewFill,
+        MediaColor PlaqueActiveFill,
+        MediaColor PlaqueIdleStroke,
+        MediaColor PlaqueFlashStroke,
+        MediaColor PlaquePreviewStroke,
+        MediaColor PlaqueActiveStroke,
         MediaColor TitleActiveText,
         MediaColor TitleFlashText,
         MediaColor TitleIdleText,
         MediaColor DimsActiveText,
         MediaColor DimsFlashText,
         MediaColor DimsIdleText,
+        MediaColor DimsSepActiveText,
+        MediaColor DimsSepFlashText,
+        MediaColor DimsSepIdleText,
         MediaColor AspectIdleFill,
+        MediaColor AspectFlashFill,
         MediaColor AspectPreviewFill,
         MediaColor AspectActiveFill,
         MediaColor AspectIdleStroke,
+        MediaColor AspectFlashStroke,
         MediaColor AspectPreviewStroke,
         MediaColor AspectActiveStroke,
         MediaColor AspectIdleText,
+        MediaColor AspectFlashText,
         MediaColor AspectPreviewText,
         MediaColor AspectActiveText,
         MediaColor GlideFrameFill,
@@ -1656,8 +1781,11 @@ public partial class HighlightOverlayWindow : Window
         Rect DipRect,
         SolidColorBrush CardFill,
         SolidColorBrush CardStroke,
+        SolidColorBrush PlaqueFill,
+        SolidColorBrush PlaqueStroke,
         SolidColorBrush TitleBrush,
         SolidColorBrush DimsBrush,
+        SolidColorBrush DimsSeparatorBrush,
         SolidColorBrush AspectFill,
         SolidColorBrush AspectStroke,
         SolidColorBrush AspectTextBrush,

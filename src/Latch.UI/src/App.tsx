@@ -31,6 +31,7 @@ import {
 import { UpdateRestartDialog } from "@/components/latch/update-restart-dialog"
 import { WelcomeDialog } from "@/components/latch/welcome-dialog"
 import { Button } from "@/components/ui/button"
+import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
   SegmentedTabs,
   type SegmentedTabItem,
@@ -93,6 +94,9 @@ export function App() {
   const [restartDialogVersion, setRestartDialogVersion] = useState<
     string | null
   >(null)
+  const [monitorPreviews, setMonitorPreviews] = useState<
+    Record<string, string>
+  >({})
 
   const headerDragOriginRef = useRef<{
     pointerId: number
@@ -116,6 +120,18 @@ export function App() {
       return null
     })
   }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === ",") {
+        e.preventDefault()
+        clearPresetPreview()
+        setPrefsOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [clearPresetPreview])
 
   const handleTitlebarPointerDown = useCallback(
     (e: PointerEvent<HTMLElement>) => {
@@ -189,9 +205,12 @@ export function App() {
     const unsubscribe = subscribeHostEvents((evt) => {
       switch (evt.type) {
         case "state":
-          setState({
+          setState((prev) => ({
             ...FALLBACK_STATE,
             ...evt.data,
+            windows: mergeWindowIcons(prev.windows, evt.data.windows),
+            knownApps: mergeKnownAppIcons(prev.knownApps, evt.data.knownApps),
+            rules: mergeRuleIcons(prev.rules, evt.data.rules),
             general: normalizeGeneralDto({
               ...FALLBACK_STATE.general,
               ...evt.data.general,
@@ -201,7 +220,7 @@ export function App() {
               ...FALLBACK_STATE.telemetry,
               ...(evt.data.telemetry ?? {}),
             },
-          })
+          }))
           break
         case "toast":
           switch (evt.level) {
@@ -232,6 +251,28 @@ export function App() {
           setReleaseNotesOpen(false)
           setRestartDialogVersion(evt.version)
           break
+        case "monitorPreview":
+          setMonitorPreviews((prev) => {
+            let changed = false
+            const next = { ...prev }
+            for (const frame of evt.frames) {
+              if (
+                frame.monitorKey &&
+                frame.dataUrl &&
+                next[frame.monitorKey] !== frame.dataUrl
+              ) {
+                next[frame.monitorKey] = frame.dataUrl
+                changed = true
+              }
+            }
+            return changed ? next : prev
+          })
+          break
+        case "monitorPreviewCleared":
+          setMonitorPreviews((prev) =>
+            Object.keys(prev).length === 0 ? prev : {}
+          )
+          break
         case "exePicked":
         case "layoutExport":
         case "shortcutCapture":
@@ -246,6 +287,14 @@ export function App() {
     sendCommand({ type: "getState" })
     return unsubscribe
   }, [])
+
+  useEffect(() => {
+    const enabled = activeTab === "workspace"
+    sendCommand({ type: "setLiveMonitorPreview", enabled })
+    return () => {
+      sendCommand({ type: "setLiveMonitorPreview", enabled: false })
+    }
+  }, [activeTab])
 
   // Default automatically to the Primary Display unless user explicitly picks another
   const selectedMonitor = useMemo(() => {
@@ -380,17 +429,23 @@ export function App() {
   }, [])
 
   const handleSnapWindowToZone = useCallback(
-    (hwnd: string, zoneIndex: number) => {
+    (hwnd: string, zoneIndex: number, forceBorderless = false) => {
       sendCommand({
         type: "snapWindowToZone",
         hwnd,
         monitorKey: selectedMonitor.key,
         zoneIndex,
-        forceBorderless: false,
+        forceBorderless,
       })
     },
     [selectedMonitor.key]
   )
+
+  const handleOpenRuleFromStage = useCallback((exeName: string) => {
+    clearPresetPreview()
+    setDraftRuleExe(exeName)
+    setActiveTab("rules")
+  }, [clearPresetPreview])
 
   const clearDraftRuleExe = useCallback(() => setDraftRuleExe(null), [])
 
@@ -440,11 +495,14 @@ export function App() {
               monitors={state.monitors}
               selectedMonitor={selectedMonitor}
               windows={state.windows}
+              livePreviews={monitorPreviews}
               highlightedZoneIndex={highlightedZoneIndex}
               previewPresetName={activePreviewPreset?.name ?? null}
               previewZones={previewZones}
               onSelectMonitor={handleSelectMonitor}
               onSnapWindowToZone={handleSnapWindowToZone}
+              onStopForcing={() => sendCommand({ type: "stopForcing" })}
+              onCreateRuleForExe={handleOpenRuleFromStage}
               onHoverZone={setHighlightedZoneIndex}
               onFlash={() => {
                 clearPresetPreview()
@@ -571,6 +629,11 @@ export function App() {
               winArrowSnap={state.general.winArrowSnap}
               dragSnapEnabled={state.general.dragSnapEnabled}
               dragSnapModifiers={state.general.dragSnapModifiers}
+              activeZoneCount={selectedMonitor.zones.length}
+              onOpenPreferences={() => {
+                clearPresetPreview()
+                setPrefsOpen(true)
+              }}
             />
           </div>
         )
@@ -608,7 +671,7 @@ export function App() {
           <div
             aria-hidden="true"
             onPointerDown={handleResizePointerDown("right")}
-            className={`app-region-no-drag fixed top-[4.5rem] right-0 z-50 w-1 cursor-ew-resize ${rightEdgeBottom}`}
+            className={`app-region-no-drag fixed top-10 right-0 z-50 w-1 cursor-ew-resize ${rightEdgeBottom}`}
           />
           <div
             aria-hidden="true"
@@ -633,105 +696,54 @@ export function App() {
         </>
       ) : null}
 
-      {/* 32px Win11 title bar — icon, title, chrome actions, caption buttons */}
+      {/* Unified 40px Win11 title bar — brand left, segmented nav center, utility actions + caption buttons right */}
       <header
         onPointerDown={handleTitlebarPointerDown}
         onPointerMove={handleTitlebarPointerMove}
         onPointerUp={clearTitlebarDragOrigin}
         onPointerCancel={clearTitlebarDragOrigin}
         onDoubleClick={handleTitlebarDoubleClick}
-        className="app-region-drag grid h-8 shrink-0 grid-cols-[1fr_auto] items-stretch pr-0 pl-3"
+        className="app-region-drag grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/60 pr-0 pl-3.5"
       >
         <div
-          className={`flex min-w-0 items-center gap-1.5 justify-self-start transition-opacity duration-150 ${
+          className={`flex min-w-0 items-center gap-2 justify-self-start transition-opacity duration-150 ${
             isWindowActive ? "opacity-100" : "opacity-55"
           }`}
         >
-          <div className="flex shrink-0 items-center gap-2">
-            <div
-              aria-hidden="true"
-              className="grid size-4 shrink-0 grid-cols-[1.2fr_1fr] gap-[1.5px] rounded-[3px] border border-border bg-muted/70 p-[2px]"
-            >
-              <div className="rounded-[1px] bg-primary" />
-              <div className="grid grid-rows-2 gap-[1.5px]">
-                <div className="rounded-[1px] bg-foreground/70" />
-                <div className="rounded-[1px] bg-foreground/35" />
-              </div>
-            </div>
-            <span className="text-sm font-semibold leading-none tracking-tight">
-              Latch
-            </span>
-          </div>
-
           <div
             aria-hidden="true"
-            className="mx-1 h-3 w-px shrink-0 bg-border/80"
+            className="grid size-4 shrink-0 grid-cols-[1.2fr_1fr] gap-[1.5px] rounded-[3px] border border-border bg-muted/70 p-[2px]"
+          >
+            <div className="rounded-[1px] bg-primary" />
+            <div className="grid grid-rows-2 gap-[1.5px]">
+              <div className="rounded-[1px] bg-foreground/70" />
+              <div className="rounded-[1px] bg-foreground/35" />
+            </div>
+          </div>
+          <span className="text-sm font-semibold leading-none tracking-tight">
+            Latch
+          </span>
+        </div>
+
+        <nav
+          aria-label="Latch sections"
+          className="app-region-no-drag flex items-center justify-self-center"
+        >
+          <SegmentedTabs
+            items={navItems}
+            value={activeTab}
+            onValueChange={handleTabChange}
+            layoutGroupId="latch-main-nav"
+            aria-label="Latch sections"
           />
+        </nav>
 
-          <div className="app-region-no-drag flex shrink-0 items-center gap-0.5">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Preferences"
-                    onClick={() => {
-                      clearPresetPreview()
-                      setPrefsOpen(true)
-                    }}
-                    className="size-6 text-muted-foreground hover:text-foreground"
-                  />
-                }
-              >
-                <SlidersHorizontalIcon className="size-3.5" />
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Preferences</TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="About Latch"
-                    onClick={() => {
-                      clearPresetPreview()
-                      setAboutOpen(true)
-                    }}
-                    className="relative size-6 text-muted-foreground hover:text-foreground"
-                  />
-                }
-              >
-                <CircleHelpIcon className="size-3.5" />
-                {updateMode !== "none" ? (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background"
-                  />
-                ) : null}
-              </TooltipTrigger>
-              <TooltipContent side="bottom">About Latch</TooltipContent>
-            </Tooltip>
-
-            {updateMode !== "none" && !showUpdateBanner ? (
-              <TitlebarUpdatePill
-                updates={state.updates}
-                className="ml-1"
-                onClick={() => {
-                  if (
-                    updateMode === "ready" &&
-                    state.updates.readyToRestartVersion
-                  ) {
-                    requestUpdateRestart(state.updates.readyToRestartVersion)
-                  } else {
-                    setBannerDismissedKey(null)
-                  }
-                }}
-              />
-            ) : null}
-
+        <div
+          className={`flex h-full items-center justify-self-end transition-opacity duration-150 ${
+            isWindowActive ? "opacity-100" : "opacity-55"
+          }`}
+        >
+          <div className="app-region-no-drag flex shrink-0 items-center gap-1 pr-1.5">
             {state.pinnedHwnd ? (
               <Tooltip>
                 <TooltipTrigger
@@ -739,7 +751,7 @@ export function App() {
                     <Button
                       variant="destructive"
                       size="xs"
-                      className="ml-1 h-6 px-2"
+                      className="mr-0.5 h-6 px-2"
                       onClick={() => sendCommand({ type: "stopForcing" })}
                     />
                   }
@@ -755,65 +767,127 @@ export function App() {
                 </TooltipContent>
               </Tooltip>
             ) : null}
+
+            {updateMode !== "none" && !showUpdateBanner ? (
+              <TitlebarUpdatePill
+                updates={state.updates}
+                className="mr-0.5"
+                onClick={() => {
+                  if (
+                    updateMode === "ready" &&
+                    state.updates.readyToRestartVersion
+                  ) {
+                    requestUpdateRestart(state.updates.readyToRestartVersion)
+                  } else {
+                    setBannerDismissedKey(null)
+                  }
+                }}
+              />
+            ) : null}
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Preferences"
+                    onClick={() => {
+                      clearPresetPreview()
+                      setPrefsOpen(true)
+                    }}
+                    className="size-7 text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <SlidersHorizontalIcon className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <div className="flex items-center gap-2">
+                  <span>Preferences</span>
+                  <KbdGroup>
+                    <Kbd>Ctrl</Kbd>
+                    <Kbd>,</Kbd>
+                  </KbdGroup>
+                </div>
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="About Latch"
+                    onClick={() => {
+                      clearPresetPreview()
+                      setAboutOpen(true)
+                    }}
+                    className="relative size-7 text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <CircleHelpIcon className="size-3.5" />
+                {updateMode !== "none" ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-primary ring-2 ring-background"
+                  />
+                ) : null}
+              </TooltipTrigger>
+              <TooltipContent side="bottom">About Latch</TooltipContent>
+            </Tooltip>
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="mr-0.5 h-3.5 w-px shrink-0 bg-border/70"
+          />
+
+          <div
+            role="group"
+            aria-label="Window controls"
+            className="app-region-no-drag flex h-full items-stretch"
+          >
+            <button
+              type="button"
+              aria-label="Minimize"
+              title="Minimize"
+              onClick={() => sendCommand({ type: "windowMinimize" })}
+              className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
+            >
+              <span aria-hidden="true" className="font-caption text-[10px] leading-none">
+                {"\uE921"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-label={isMaximized ? "Restore" : "Maximize"}
+              title={isMaximized ? "Restore Down" : "Maximize"}
+              onClick={() => sendCommand({ type: "windowToggleMaximize" })}
+              className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
+            >
+              <span aria-hidden="true" className="font-caption text-[10px] leading-none">
+                {isMaximized ? "\uE923" : "\uE922"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="Close"
+              title="Close"
+              onClick={() => sendCommand({ type: "windowClose" })}
+              className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-[#c42b1c] hover:text-white active:bg-[#b22222] active:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
+            >
+              <span aria-hidden="true" className="font-caption text-[10px] leading-none">
+                {"\uE8BB"}
+              </span>
+            </button>
           </div>
         </div>
-
-        <div
-          role="group"
-          aria-label="Window controls"
-          className={`app-region-no-drag flex h-full items-stretch justify-self-end transition-opacity duration-150 ${
-            isWindowActive ? "opacity-100" : "opacity-55"
-          }`}
-        >
-          <button
-            type="button"
-            aria-label="Minimize"
-            title="Minimize"
-            onClick={() => sendCommand({ type: "windowMinimize" })}
-            className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
-          >
-            <span aria-hidden="true" className="font-caption text-[10px] leading-none">
-              {"\uE921"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            aria-label={isMaximized ? "Restore" : "Maximize"}
-            title={isMaximized ? "Restore Down" : "Maximize"}
-            onClick={() => sendCommand({ type: "windowToggleMaximize" })}
-            className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
-          >
-            <span aria-hidden="true" className="font-caption text-[10px] leading-none">
-              {isMaximized ? "\uE923" : "\uE922"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            aria-label="Close"
-            title="Close"
-            onClick={() => sendCommand({ type: "windowClose" })}
-            className={`inline-flex h-full w-[46px] items-center justify-center transition-colors duration-100 hover:bg-[#c42b1c] hover:text-white active:bg-[#b22222] active:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${captionTone}`}
-          >
-            <span aria-hidden="true" className="font-caption text-[10px] leading-none">
-              {"\uE8BB"}
-            </span>
-          </button>
-        </div>
       </header>
-
-      {/* Top NavigationView row (≤5 sections) */}
-      <nav className="app-region-no-drag flex h-10 shrink-0 items-center px-3">
-        <SegmentedTabs
-          items={navItems}
-          value={activeTab}
-          onValueChange={handleTabChange}
-          layoutGroupId="latch-main-nav"
-          aria-label="Latch sections"
-          className="border-0 bg-transparent p-0"
-        />
-      </nav>
 
       <main className="layer-fill flex min-h-0 flex-1 flex-col overflow-hidden">
         {renderMainView()}
@@ -940,6 +1014,69 @@ export function App() {
       />
     </div>
   )
+}
+
+function mergeWindowIcons(
+  previous: AppState["windows"],
+  incoming: AppState["windows"] | undefined
+): AppState["windows"] {
+  if (!incoming) {
+    return previous
+  }
+
+  const previousByHwnd = new Map(previous.map((window) => [window.hwnd, window]))
+  return incoming.map((window) => {
+    if (window.iconDataUrl) {
+      return window
+    }
+
+    const prior = previousByHwnd.get(window.hwnd)
+    return prior?.iconDataUrl && prior.exeName === window.exeName
+      ? { ...window, iconDataUrl: prior.iconDataUrl }
+      : window
+  })
+}
+
+function mergeKnownAppIcons(
+  previous: AppState["knownApps"],
+  incoming: AppState["knownApps"] | undefined
+): AppState["knownApps"] {
+  if (!incoming) {
+    return previous
+  }
+
+  const previousByExe = new Map(
+    previous.map((app) => [app.exeName.toLowerCase(), app])
+  )
+  return incoming.map((app) => {
+    if (app.iconDataUrl) {
+      return app
+    }
+
+    const prior = previousByExe.get(app.exeName.toLowerCase())
+    return prior?.iconDataUrl ? { ...app, iconDataUrl: prior.iconDataUrl } : app
+  })
+}
+
+function mergeRuleIcons(
+  previous: AppState["rules"],
+  incoming: AppState["rules"] | undefined
+): AppState["rules"] {
+  if (!incoming) {
+    return previous
+  }
+
+  const previousByExe = new Map(
+    previous.map((rule) => [rule.exeName.toLowerCase(), rule])
+  )
+  return incoming.map((rule) => {
+    if (rule.iconDataUrl) {
+      return rule
+    }
+
+    const prior = previousByExe.get(rule.exeName.toLowerCase())
+    return prior?.iconDataUrl ? { ...rule, iconDataUrl: prior.iconDataUrl } : rule
+  })
 }
 
 export default App

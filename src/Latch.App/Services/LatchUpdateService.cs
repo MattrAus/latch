@@ -285,7 +285,7 @@ public sealed class LatchUpdateService
         }
         catch (Exception ex)
         {
-            var message = $"Update check failed: {ex.Message}";
+            var message = FormatUpdateCheckError(ex);
             lock (_gate)
             {
                 _lastCheckMessage = message;
@@ -299,6 +299,63 @@ public sealed class LatchUpdateService
                 _checkInProgress = false;
             }
         }
+    }
+
+    /// <summary>
+    /// Unauthenticated GitHub Release checks 404 while <c>MattrAus/latch</c> is private.
+    /// Treat that as an expected pre-public state, not a user-facing failure.
+    /// </summary>
+    internal const string PrivateFeedUnavailableMessage =
+        "Updates aren't public yet. Latch will check GitHub Releases after the first full public release.";
+
+    internal static bool IsExpectedUnavailableFeed(string? message) =>
+        !string.IsNullOrWhiteSpace(message)
+        && message.StartsWith("Updates aren't public yet", StringComparison.OrdinalIgnoreCase);
+
+    private static string FormatUpdateCheckError(Exception ex)
+    {
+        var raw = ex.Message ?? string.Empty;
+        if (IsPrivateOrMissingReleaseFeed(ex, raw))
+        {
+            return PrivateFeedUnavailableMessage;
+        }
+
+        if (ex is HttpRequestException httpEx)
+        {
+            if (httpEx.StatusCode is System.Net.HttpStatusCode.TooManyRequests
+                || raw.Contains("429", StringComparison.Ordinal))
+            {
+                return "Update check failed — GitHub rate limit reached. Try again shortly.";
+            }
+
+            if (httpEx.StatusCode == System.Net.HttpStatusCode.Forbidden
+                || raw.Contains("403", StringComparison.Ordinal))
+            {
+                return "Update check failed — GitHub rate limit reached. Try again shortly.";
+            }
+
+            return "Update check failed — couldn't reach GitHub Releases. Check your connection.";
+        }
+
+        if (ex is TaskCanceledException)
+        {
+            return "Update check failed — request timed out. Check your connection.";
+        }
+
+        return "Update check failed — couldn't check for updates right now.";
+    }
+
+    private static bool IsPrivateOrMissingReleaseFeed(Exception ex, string raw)
+    {
+        if (ex is HttpRequestException httpEx
+            && (httpEx.StatusCode == System.Net.HttpStatusCode.NotFound
+                || httpEx.StatusCode == System.Net.HttpStatusCode.Unauthorized))
+        {
+            return true;
+        }
+
+        return raw.Contains("404", StringComparison.Ordinal)
+               || raw.Contains("401", StringComparison.Ordinal);
     }
 
     /// <summary>

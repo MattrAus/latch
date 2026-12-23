@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -38,6 +39,8 @@ public partial class RegionEditorWindow : Window
     private static readonly MediaColor FallbackAccentBright = MediaColor.FromRgb(76, 194, 255);
     private static readonly MediaColor FallbackAccentDark = MediaColor.FromRgb(0, 84, 148);
     private static readonly MediaColor FallbackAccentForeground = Colors.White;
+    private static readonly WpfFontFamily DisplayFont = new("Segoe UI Variable Display, Segoe UI");
+    private static readonly WpfFontFamily TextFont = new("Segoe UI Variable Text, Segoe UI");
 
     private readonly MonitorInfoDto _monitor;
     private readonly LayoutSession _session;
@@ -410,13 +413,12 @@ public partial class RegionEditorWindow : Window
         HudCanvas.Width = dipW;
         HudCanvas.Height = dipH;
 
-        var monoFont = ResolveMonoFont();
         var leaves = RegionGeometry.CollectLeaves(_layout, bounds);
         var dividers = RegionGeometry.CollectDividers(_layout, bounds);
 
         for (var i = 0; i < leaves.Count; i++)
         {
-            var leafVisual = CreateLeafVisual(leaves[i], i, leaves.Count > 1, monoFont);
+            var leafVisual = CreateLeafVisual(leaves[i], i, leaves.Count > 1);
             _leafVisuals.Add(leafVisual);
             EditorCanvas.Children.Add(leafVisual.CardBorder);
         }
@@ -473,17 +475,21 @@ public partial class RegionEditorWindow : Window
 
             visual.CardBorder.Width = boxW;
             visual.CardBorder.Height = boxH;
+            visual.CardBorder.CornerRadius = ResolveCardCornerRadius(boxW, boxH);
             Canvas.SetLeft(visual.CardBorder, boxX);
             Canvas.SetTop(visual.CardBorder, boxY);
+
+            var isActiveVisual = (_dragging && isAffectedByDrag) || (!_dragging && selected);
+            var isHoveredOnly = !_dragging && !selected && visual.IsHovered;
 
             if (_dragging)
             {
                 visual.CardBorder.Cursor = WpfCursors.Arrow;
                 visual.CardBorder.BorderThickness = new Thickness(isAffectedByDrag ? 2.0 : 1.25);
-                visual.CardBorder.BorderBrush = new SolidColorBrush(isAffectedByDrag
+                SetBrushColor(visual.CardStroke, isAffectedByDrag
                     ? WindowsThemeService.WithAlpha(accentBright, 230)
                     : MediaColor.FromArgb(115, 71, 85, 105));
-                visual.CardBorder.Background = new SolidColorBrush(isAffectedByDrag
+                SetBrushColor(visual.CardFill, isAffectedByDrag
                     ? WindowsThemeService.WithAlpha(accentDark, 68)
                     : MediaColor.FromArgb(30, 15, 23, 42));
             }
@@ -491,34 +497,62 @@ public partial class RegionEditorWindow : Window
             {
                 visual.CardBorder.Cursor = WpfCursors.Hand;
                 visual.CardBorder.BorderThickness = new Thickness(2.5);
-                visual.CardBorder.BorderBrush = new SolidColorBrush(accentBright);
-                visual.CardBorder.Background = new SolidColorBrush(WindowsThemeService.WithAlpha(accentDark, 78));
+                SetBrushColor(visual.CardStroke, accentBright);
+                SetBrushColor(visual.CardFill, WindowsThemeService.WithAlpha(accentDark, 78));
             }
             else if (visual.IsHovered)
             {
                 visual.CardBorder.Cursor = WpfCursors.Hand;
                 visual.CardBorder.BorderThickness = new Thickness(1.75);
-                visual.CardBorder.BorderBrush = new SolidColorBrush(WindowsThemeService.WithAlpha(accentBright, 150));
-                visual.CardBorder.Background = new SolidColorBrush(MediaColor.FromArgb(46, 20, 30, 48));
+                SetBrushColor(visual.CardStroke, WindowsThemeService.WithAlpha(accentBright, 150));
+                SetBrushColor(visual.CardFill, MediaColor.FromArgb(46, 20, 30, 48));
             }
             else
             {
                 visual.CardBorder.Cursor = WpfCursors.Hand;
                 visual.CardBorder.BorderThickness = new Thickness(1.5);
-                visual.CardBorder.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(120, 71, 85, 105));
-                visual.CardBorder.Background = new SolidColorBrush(MediaColor.FromArgb(28, 15, 23, 42));
+                SetBrushColor(visual.CardStroke, MediaColor.FromArgb(120, 71, 85, 105));
+                SetBrushColor(visual.CardFill, MediaColor.FromArgb(28, 15, 23, 42));
             }
 
-            visual.ZoneTitleText.Text = $"Zone {i + 1}";
-            visual.ZoneTitleText.FontSize = boxW < 120 || boxH < 80
-                ? 15
-                : (selected && !_dragging ? 22 : (isAffectedByDrag ? 20 : 19));
-            visual.ZoneTitleText.Foreground = new SolidColorBrush(
-                (selected && !_dragging) || isAffectedByDrag
-                    ? MediaColor.FromArgb(255, 248, 250, 252)
-                    : (visual.IsHovered && !_dragging
-                        ? MediaColor.FromArgb(235, 226, 232, 240)
-                        : MediaColor.FromArgb(195, 203, 213, 225)));
+            if (isActiveVisual)
+            {
+                SetBrushColor(visual.PlaqueFill, MediaColor.FromArgb(218, 15, 20, 30));
+                SetBrushColor(visual.PlaqueStroke, WindowsThemeService.WithAlpha(accentBright, _dragging ? (byte)160 : (byte)155));
+                SetBrushColor(visual.TitleBrush, MediaColor.FromArgb(255, 248, 250, 252));
+                SetBrushColor(visual.DimsBrush, _dragging
+                    ? MediaColor.FromArgb(196, 226, 232, 240)
+                    : MediaColor.FromArgb(184, 214, 224, 236));
+                SetBrushColor(visual.DimsSeparatorBrush, _dragging
+                    ? MediaColor.FromArgb(128, 148, 163, 184)
+                    : MediaColor.FromArgb(120, 148, 163, 184));
+            }
+            else if (isHoveredOnly)
+            {
+                SetBrushColor(visual.PlaqueFill, MediaColor.FromArgb(210, 16, 21, 31));
+                SetBrushColor(visual.PlaqueStroke, WindowsThemeService.WithAlpha(accentBright, 105));
+                SetBrushColor(visual.TitleBrush, MediaColor.FromArgb(245, 241, 245, 249));
+                SetBrushColor(visual.DimsBrush, MediaColor.FromArgb(178, 203, 213, 225));
+                SetBrushColor(visual.DimsSeparatorBrush, MediaColor.FromArgb(115, 148, 163, 184));
+            }
+            else
+            {
+                SetBrushColor(visual.PlaqueFill, _dragging
+                    ? MediaColor.FromArgb(192, 15, 19, 28)
+                    : MediaColor.FromArgb(196, 15, 19, 28));
+                SetBrushColor(visual.PlaqueStroke, _dragging
+                    ? MediaColor.FromArgb(34, 255, 255, 255)
+                    : MediaColor.FromArgb(38, 255, 255, 255));
+                SetBrushColor(visual.TitleBrush, _dragging
+                    ? MediaColor.FromArgb(205, 203, 213, 225)
+                    : MediaColor.FromArgb(218, 226, 232, 240));
+                SetBrushColor(visual.DimsBrush, _dragging
+                    ? MediaColor.FromArgb(160, 186, 199, 214)
+                    : MediaColor.FromArgb(168, 186, 199, 214));
+                SetBrushColor(visual.DimsSeparatorBrush, _dragging
+                    ? MediaColor.FromArgb(95, 148, 163, 184)
+                    : MediaColor.FromArgb(100, 148, 163, 184));
+            }
 
             var wPx = (int)Math.Round(leaf.Bounds.Width);
             var hPx = (int)Math.Round(leaf.Bounds.Height);
@@ -533,65 +567,146 @@ public partial class RegionEditorWindow : Window
                 ? snappedLabel
                 : DescribeAspect(wPx, hPx);
 
-            visual.DimensionsText.Text = $"{wPx} × {hPx}";
-            visual.AspectText.Text = aspectLabel;
+            var wText = wPx.ToString(CultureInfo.InvariantCulture);
+            var hText = hPx.ToString(CultureInfo.InvariantCulture);
+            if (!string.Equals(visual.WidthRun.Text, wText, StringComparison.Ordinal))
+            {
+                visual.WidthRun.Text = wText;
+            }
 
-            var compactStack = boxW < 180;
-            visual.TelemetryPanel.Orientation = compactStack ? WpfOrientation.Vertical : WpfOrientation.Horizontal;
-            visual.AspectBadge.Margin = compactStack
-                ? new Thickness(0, 4, 0, 0)
-                : new Thickness(8, 0, 0, 0);
+            if (!string.Equals(visual.HeightRun.Text, hText, StringComparison.Ordinal))
+            {
+                visual.HeightRun.Text = hText;
+            }
+
+            if (!string.Equals(visual.AspectText.Text, aspectLabel, StringComparison.Ordinal))
+            {
+                visual.AspectText.Text = aspectLabel;
+            }
 
             if (isRatioSnapped)
             {
-                visual.AspectBadge.Background = new SolidColorBrush(accent);
-                visual.AspectBadge.BorderBrush = new SolidColorBrush(accentBright);
-                visual.AspectText.Foreground = new SolidColorBrush(accentFg);
+                SetBrushColor(visual.AspectFill, accent);
+                SetBrushColor(visual.AspectStroke, accentBright);
+                SetBrushColor(visual.AspectTextBrush, accentFg);
             }
-            else if (_dragging && isAffectedByDrag)
+            else if (isActiveVisual)
             {
-                visual.AspectBadge.Background = new SolidColorBrush(WindowsThemeService.WithAlpha(accentDark, 130));
-                visual.AspectBadge.BorderBrush = new SolidColorBrush(WindowsThemeService.WithAlpha(accentBright, 150));
-                visual.AspectText.Foreground = new SolidColorBrush(MediaColor.FromArgb(255, 241, 245, 249));
+                SetBrushColor(visual.AspectFill, WindowsThemeService.WithAlpha(accentDark, 140));
+                SetBrushColor(visual.AspectStroke, WindowsThemeService.WithAlpha(accentBright, _dragging ? (byte)155 : (byte)150));
+                SetBrushColor(visual.AspectTextBrush, MediaColor.FromArgb(255, 248, 250, 252));
+            }
+            else if (isHoveredOnly)
+            {
+                SetBrushColor(visual.AspectFill, WindowsThemeService.WithAlpha(accentDark, 90));
+                SetBrushColor(visual.AspectStroke, WindowsThemeService.WithAlpha(accentBright, 105));
+                SetBrushColor(visual.AspectTextBrush, MediaColor.FromArgb(238, 226, 232, 240));
             }
             else
             {
-                visual.AspectBadge.Background = new SolidColorBrush(MediaColor.FromArgb(140, 15, 23, 42));
-                visual.AspectBadge.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(110, 100, 116, 139));
-                visual.AspectText.Foreground = new SolidColorBrush(MediaColor.FromArgb(230, 203, 213, 225));
+                SetBrushColor(visual.AspectFill, _dragging
+                    ? MediaColor.FromArgb(22, 255, 255, 255)
+                    : MediaColor.FromArgb(24, 255, 255, 255));
+                SetBrushColor(visual.AspectStroke, _dragging
+                    ? MediaColor.FromArgb(42, 255, 255, 255)
+                    : MediaColor.FromArgb(46, 255, 255, 255));
+                SetBrushColor(visual.AspectTextBrush, _dragging
+                    ? MediaColor.FromArgb(200, 203, 213, 225)
+                    : MediaColor.FromArgb(210, 203, 213, 225));
             }
 
-            var canShowActionBar = boxH >= 106 && boxW >= 132;
-            visual.ActionBar.MaxWidth = Math.Max(120, boxW - 16);
+            var isUltraTiny = boxW < 40 || boxH < 32;
+            var isMicro = !isUltraTiny && (boxW < 112 || boxH < 60);
+            var isCompact = !isUltraTiny && !isMicro && (boxW < 180 || boxH < 104);
+            var isVeryCompact = isCompact && (boxW < 140 || boxH < 84);
+
+            if (isUltraTiny)
+            {
+                visual.LabelPlaque.Visibility = Visibility.Collapsed;
+                visual.TelemetryPanel.Visibility = Visibility.Collapsed;
+                visual.ActionBar.Visibility = Visibility.Collapsed;
+                visual.ActionBar.Opacity = 0.0;
+                visual.ActionBar.IsHitTestVisible = false;
+                continue;
+            }
+
+            visual.LabelPlaque.Visibility = Visibility.Visible;
+
+            if (isMicro)
+            {
+                var useShortNumeral = boxW < 88;
+                visual.ZoneTitleText.Text = useShortNumeral ? $"{i + 1}" : $"Zone {i + 1}";
+                visual.ZoneTitleText.FontFamily = useShortNumeral ? TextFont : DisplayFont;
+                visual.ZoneTitleText.FontSize = useShortNumeral ? 13.0 : 14.0;
+                visual.LabelPlaque.CornerRadius = new CornerRadius(useShortNumeral ? 7 : 8);
+                visual.LabelPlaque.Padding = useShortNumeral
+                    ? new Thickness(8, 3, 8, 3)
+                    : new Thickness(10, 5, 10, 5);
+                visual.TelemetryPanel.Visibility = Visibility.Collapsed;
+                visual.ActionBar.Visibility = Visibility.Collapsed;
+                visual.ActionBar.Opacity = 0.0;
+                visual.ActionBar.IsHitTestVisible = false;
+                continue;
+            }
+
+            visual.ZoneTitleText.Text = $"Zone {i + 1}";
+            visual.ZoneTitleText.FontFamily = DisplayFont;
+            visual.ZoneTitleText.FontSize = isVeryCompact
+                ? 15.0
+                : (isCompact
+                    ? 17.0
+                    : (selected && !_dragging ? 20.5 : (isAffectedByDrag ? 19.5 : 18.5)));
+
+            visual.LabelPlaque.CornerRadius = new CornerRadius(isCompact ? 10 : 12);
+            visual.LabelPlaque.Padding = isVeryCompact
+                ? new Thickness(10, 6, 10, 6)
+                : (isCompact
+                    ? new Thickness(12, 8, 12, 8)
+                    : new Thickness(16, 10, 16, 10));
+
+            visual.DimensionsText.FontSize = isVeryCompact ? 11.0 : (isCompact ? 11.5 : 12.0);
+            visual.AspectText.FontSize = isCompact ? 10.5 : 11.0;
+            visual.AspectBadge.CornerRadius = new CornerRadius(isCompact ? 5 : 6);
+            visual.AspectBadge.Padding = isCompact
+                ? new Thickness(6, 1.5, 6, 1.5)
+                : new Thickness(7, 2, 7, 2);
+
+            var compactStack = boxW < 208;
+            visual.TelemetryPanel.Orientation = compactStack ? WpfOrientation.Vertical : WpfOrientation.Horizontal;
+            visual.TelemetryPanel.Margin = new Thickness(0, isCompact ? 4 : 5, 0, 0);
+            visual.TelemetryPanel.Opacity = 1.0;
+            visual.AspectBadge.Margin = compactStack
+                ? new Thickness(0, 4, 0, 0)
+                : new Thickness(isCompact ? 7 : 8, 0, 0, 0);
+            visual.AspectBadge.Visibility = !string.IsNullOrEmpty(aspectLabel)
+                                            && (!compactStack || boxH >= (isCompact ? 116 : 122))
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            var minTelemetryHeight = _dragging ? 74 : (selected || visual.IsHovered ? 78 : 84);
+            visual.TelemetryPanel.Visibility = boxH < minTelemetryHeight
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+
+            var minHeightForActions = boxW < 240 ? 168 : 132;
+            var canShowActionBar = boxW >= 144 && boxH >= minHeightForActions;
+            visual.ActionBar.MaxWidth = Math.Max(120, boxW - 20);
+            visual.ActionBar.Margin = new Thickness(0, isCompact ? 8 : 10, 0, 0);
 
             if (_dragging)
             {
-                visual.DimensionsText.Foreground = new SolidColorBrush(isAffectedByDrag
-                    ? MediaColor.FromArgb(255, 248, 250, 252)
-                    : MediaColor.FromArgb(205, 148, 163, 184));
-                visual.TelemetryPanel.Visibility = boxH < 52 ? Visibility.Collapsed : Visibility.Visible;
-                visual.TelemetryPanel.Opacity = isAffectedByDrag ? 1.0 : 0.85;
-                visual.TelemetryPanel.Margin = new Thickness(0, 6, 0, canShowActionBar ? 10 : 0);
                 visual.ActionBar.Visibility = canShowActionBar ? Visibility.Visible : Visibility.Collapsed;
                 visual.ActionBar.Opacity = 0.0;
                 visual.ActionBar.IsHitTestVisible = false;
             }
             else if (selected || visual.IsHovered)
             {
-                visual.DimensionsText.Foreground = new SolidColorBrush(MediaColor.FromArgb(235, 203, 213, 225));
-                visual.TelemetryPanel.Visibility = boxH < 64 ? Visibility.Collapsed : Visibility.Visible;
-                visual.TelemetryPanel.Opacity = 1.0;
-                visual.TelemetryPanel.Margin = new Thickness(0, 5, 0, canShowActionBar ? 10 : 0);
                 visual.ActionBar.Visibility = canShowActionBar ? Visibility.Visible : Visibility.Collapsed;
                 visual.ActionBar.Opacity = canShowActionBar ? 1.0 : 0.0;
                 visual.ActionBar.IsHitTestVisible = canShowActionBar;
             }
             else
             {
-                visual.DimensionsText.Foreground = new SolidColorBrush(MediaColor.FromArgb(215, 148, 163, 184));
-                visual.TelemetryPanel.Visibility = boxH < 72 ? Visibility.Collapsed : Visibility.Visible;
-                visual.TelemetryPanel.Opacity = 0.85;
-                visual.TelemetryPanel.Margin = new Thickness(0, 5, 0, canShowActionBar ? 10 : 0);
                 visual.ActionBar.Visibility = canShowActionBar ? Visibility.Visible : Visibility.Collapsed;
                 visual.ActionBar.Opacity = 0.0;
                 visual.ActionBar.IsHitTestVisible = false;
@@ -760,11 +875,26 @@ public partial class RegionEditorWindow : Window
         Canvas.SetTop(DragHudBadge, clampedTop);
     }
 
-    private LeafCardVisual CreateLeafVisual(LeafHit leaf, int index, bool canRemove, WpfFontFamily monoFont)
+    private LeafCardVisual CreateLeafVisual(LeafHit leaf, int index, bool canRemove)
     {
+        var cardFill = new SolidColorBrush();
+        var cardStroke = new SolidColorBrush();
+        var plaqueFill = new SolidColorBrush();
+        var plaqueStroke = new SolidColorBrush();
+        var titleBrush = new SolidColorBrush();
+        var dimsBrush = new SolidColorBrush();
+        var dimsSeparatorBrush = new SolidColorBrush();
+        var aspectFill = new SolidColorBrush();
+        var aspectStroke = new SolidColorBrush();
+        var aspectTextBrush = new SolidColorBrush();
+
         var card = new Border
         {
             CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(8, 6, 8, 6),
+            ClipToBounds = true,
+            Background = cardFill,
+            BorderBrush = cardStroke,
         };
 
         var infoStack = new StackPanel
@@ -773,13 +903,24 @@ public partial class RegionEditorWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
 
+        var labelStack = new StackPanel
+        {
+            Orientation = WpfOrientation.Vertical,
+            HorizontalAlignment = WpfHorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+
         var titleText = new TextBlock
         {
             Text = $"Zone {index + 1}",
-            FontWeight = FontWeights.Bold,
+            FontFamily = DisplayFont,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = titleBrush,
             HorizontalAlignment = WpfHorizontalAlignment.Center,
             IsHitTestVisible = false,
         };
+        Typography.SetNumeralAlignment(titleText, FontNumeralAlignment.Tabular);
 
         var telemetryPanel = new StackPanel
         {
@@ -789,32 +930,47 @@ public partial class RegionEditorWindow : Window
             IsHitTestVisible = false,
         };
 
+        var widthRun = new Run();
+        var separatorRun = new Run(" × ") { Foreground = dimsSeparatorBrush };
+        var heightRun = new Run();
+
         var dimensionsText = new TextBlock
         {
-            FontFamily = monoFont,
-            FontSize = 12.5,
-            FontWeight = FontWeights.SemiBold,
+            FontFamily = TextFont,
+            FontSize = 12.0,
+            FontWeight = FontWeights.Normal,
+            Foreground = dimsBrush,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = WpfHorizontalAlignment.Center,
             IsHitTestVisible = false,
         };
+        Typography.SetNumeralAlignment(dimensionsText, FontNumeralAlignment.Tabular);
+        dimensionsText.Inlines.Add(widthRun);
+        dimensionsText.Inlines.Add(separatorRun);
+        dimensionsText.Inlines.Add(heightRun);
 
         var aspectText = new TextBlock
         {
-            FontFamily = monoFont,
-            FontSize = 11.5,
-            FontWeight = FontWeights.Bold,
+            FontFamily = TextFont,
+            FontSize = 11.0,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = aspectTextBrush,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = WpfHorizontalAlignment.Center,
             IsHitTestVisible = false,
         };
+        Typography.SetNumeralAlignment(aspectText, FontNumeralAlignment.Tabular);
 
         var aspectBadge = new Border
         {
-            CornerRadius = new CornerRadius(999),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(8, 2, 8, 2),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1.0),
+            Padding = new Thickness(7, 2, 7, 2),
             Margin = new Thickness(8, 0, 0, 0),
+            Background = aspectFill,
+            BorderBrush = aspectStroke,
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = WpfHorizontalAlignment.Center,
             IsHitTestVisible = false,
@@ -824,10 +980,29 @@ public partial class RegionEditorWindow : Window
         telemetryPanel.Children.Add(dimensionsText);
         telemetryPanel.Children.Add(aspectBadge);
 
+        labelStack.Children.Add(titleText);
+        labelStack.Children.Add(telemetryPanel);
+
+        var labelPlaque = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1.0),
+            Padding = new Thickness(16, 10, 16, 10),
+            Background = plaqueFill,
+            BorderBrush = plaqueStroke,
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true,
+            HorizontalAlignment = WpfHorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Child = labelStack,
+        };
+
         var actionBar = new WrapPanel
         {
             Orientation = WpfOrientation.Horizontal,
             HorizontalAlignment = WpfHorizontalAlignment.Center,
+            Margin = new Thickness(0, 10, 0, 0),
         };
 
         LeafCardVisual? visualRef = null;
@@ -846,12 +1021,32 @@ public partial class RegionEditorWindow : Window
                 danger: true));
         }
 
-        infoStack.Children.Add(titleText);
-        infoStack.Children.Add(telemetryPanel);
+        infoStack.Children.Add(labelPlaque);
         infoStack.Children.Add(actionBar);
         card.Child = infoStack;
 
-        var visual = new LeafCardVisual(card, titleText, telemetryPanel, dimensionsText, aspectBadge, aspectText, actionBar, leaf);
+        var visual = new LeafCardVisual(
+            card,
+            cardFill,
+            cardStroke,
+            labelPlaque,
+            plaqueFill,
+            plaqueStroke,
+            titleText,
+            titleBrush,
+            telemetryPanel,
+            dimensionsText,
+            dimsBrush,
+            dimsSeparatorBrush,
+            widthRun,
+            heightRun,
+            aspectBadge,
+            aspectFill,
+            aspectStroke,
+            aspectText,
+            aspectTextBrush,
+            actionBar,
+            leaf);
         visualRef = visual;
 
         card.MouseEnter += (_, _) =>
@@ -1324,14 +1519,21 @@ public partial class RegionEditorWindow : Window
         return fallback;
     }
 
-    private static WpfFontFamily ResolveMonoFont()
+    private static void SetBrushColor(SolidColorBrush brush, MediaColor color)
     {
-        if (WpfApplication.Current?.Resources["MonoFont"] is WpfFontFamily font)
+        if (brush.Color != color)
         {
-            return font;
+            brush.Color = color;
         }
+    }
 
-        return new WpfFontFamily("Cascadia Mono, Consolas, Segoe UI");
+    private static CornerRadius ResolveCardCornerRadius(double width, double height)
+    {
+        var minEdge = Math.Min(width, height);
+        var radius = minEdge < 36.0
+            ? Math.Max(4.0, Math.Round(minEdge / 3.0, 1))
+            : 12.0;
+        return new CornerRadius(radius);
     }
 
     private static RegionLayout CloneLayout(RegionLayout source) =>
@@ -1499,25 +1701,64 @@ public partial class RegionEditorWindow : Window
 
     private sealed class LeafCardVisual(
         Border cardBorder,
+        SolidColorBrush cardFill,
+        SolidColorBrush cardStroke,
+        Border labelPlaque,
+        SolidColorBrush plaqueFill,
+        SolidColorBrush plaqueStroke,
         TextBlock zoneTitleText,
+        SolidColorBrush titleBrush,
         StackPanel telemetryPanel,
         TextBlock dimensionsText,
+        SolidColorBrush dimsBrush,
+        SolidColorBrush dimsSeparatorBrush,
+        Run widthRun,
+        Run heightRun,
         Border aspectBadge,
+        SolidColorBrush aspectFill,
+        SolidColorBrush aspectStroke,
         TextBlock aspectText,
+        SolidColorBrush aspectTextBrush,
         WrapPanel actionBar,
         LeafHit leaf)
     {
         public Border CardBorder { get; } = cardBorder;
 
+        public SolidColorBrush CardFill { get; } = cardFill;
+
+        public SolidColorBrush CardStroke { get; } = cardStroke;
+
+        public Border LabelPlaque { get; } = labelPlaque;
+
+        public SolidColorBrush PlaqueFill { get; } = plaqueFill;
+
+        public SolidColorBrush PlaqueStroke { get; } = plaqueStroke;
+
         public TextBlock ZoneTitleText { get; } = zoneTitleText;
+
+        public SolidColorBrush TitleBrush { get; } = titleBrush;
 
         public StackPanel TelemetryPanel { get; } = telemetryPanel;
 
         public TextBlock DimensionsText { get; } = dimensionsText;
 
+        public SolidColorBrush DimsBrush { get; } = dimsBrush;
+
+        public SolidColorBrush DimsSeparatorBrush { get; } = dimsSeparatorBrush;
+
+        public Run WidthRun { get; } = widthRun;
+
+        public Run HeightRun { get; } = heightRun;
+
         public Border AspectBadge { get; } = aspectBadge;
 
+        public SolidColorBrush AspectFill { get; } = aspectFill;
+
+        public SolidColorBrush AspectStroke { get; } = aspectStroke;
+
         public TextBlock AspectText { get; } = aspectText;
+
+        public SolidColorBrush AspectTextBrush { get; } = aspectTextBrush;
 
         public WrapPanel ActionBar { get; } = actionBar;
 

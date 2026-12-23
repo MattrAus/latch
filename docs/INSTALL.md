@@ -42,8 +42,8 @@ Version for a release tag is taken from the **git tag** (`v0.1.0` → `0.1.0`). 
 **Pre-release:** tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Normal version tags, including `0.x` (e.g. `v0.1.3`), are published as full GitHub releases and marked latest so they appear on the repository homepage.
 
 ```bash
-git tag v0.1.3
-git push origin v0.1.3
+git tag v0.1.4
+git push origin v0.1.4
 ```
 
 The **Release** workflow will:
@@ -58,7 +58,7 @@ Download the **Setup** asset from the release page for a clean install test.
 ## Local packaging (no upload)
 
 ```powershell
-.\build\package-release.ps1 -Version 0.1.3
+.\build\package-release.ps1 -Version 0.1.4
 # Or omit -Version to use the csproj / script default while Latch is pre-1.0.
 ```
 
@@ -83,7 +83,7 @@ For **Debug** builds only, maintainers can exercise private or pre-release GitHu
 2. Put `LATCH_GITHUB_TOKEN=…` in `%AppData%\Latch\.env.development` (preferred for installed builds), **or** a gitignored repo-root `.env` / `.env.local`, **or** the process environment.
 3. Either:
    - `dotnet run --project src/Latch.App` (Debug) for UI-only checks that do not need Velopack install state, **or**
-   - Pack an installed Debug build: `.\build\package-release.ps1 -Configuration Debug -Version 0.1.3` then run `Releases\Latch-win-Setup.exe` (in-app Check uses the AppData token).
+   - Pack an installed Debug build: `.\build\package-release.ps1 -Configuration Debug -Version 0.1.4` then run `Releases\Latch-win-Setup.exe` (in-app Check uses the AppData token).
 
 `LatchUpdateService` reads the env var into `GithubSource` only under `#if DEBUG`. Never commit tokens. Never bake `LATCH_GITHUB_TOKEN` into Release packs or CI publish folders.
 
@@ -93,7 +93,8 @@ For **Debug** builds only, maintainers can exercise private or pre-release GitHu
 | --- | --- |
 | “Install Latch with the Velopack setup exe…” | You’re running an unpackaged debug build; use the Setup exe |
 | SmartScreen / unrecognized app | Expected while unsigned — download from official Releases only |
-| Rate limit / 404 on check | Confirm `MattrAus/latch` is public (or set `LATCH_GITHUB_TOKEN` in a Debug build) |
+| About shows “Updates aren't public yet” | Expected while `MattrAus/latch` is private. Release packs never embed a token. Debug builds can set `LATCH_GITHUB_TOKEN` for private feed testing. Public in-app updates start with the first full public release. |
+| Rate limit on check | Wait and retry. Confirm the machine can reach `api.github.com`. |
 | CI `vpk download` fails on first release | Expected — workflow uses `continue-on-error`; deltas appear from the second release |
 | Every Alt+Win shortcut “unavailable” in Shortcuts | Exit duplicate Latch instances in the tray, then rebind in **Shortcuts** (stored in `config.json` → `shortcuts`) |
 

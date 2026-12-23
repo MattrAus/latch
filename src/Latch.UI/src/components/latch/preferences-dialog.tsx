@@ -4,7 +4,10 @@ import {
   CodeXmlIcon,
   CopyIcon,
   FolderOpenIcon,
+  LayoutGridIcon,
+  MousePointerClickIcon,
   PencilIcon,
+  ShieldCheckIcon,
   SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react"
@@ -333,6 +336,30 @@ interface PreferencesDialogProps {
   onOpenLogsFolder: () => void
 }
 
+type PreferencesSectionId = "snapping" | "zones" | "system"
+
+const PREFERENCES_SECTIONS: ReadonlyArray<{
+  id: PreferencesSectionId
+  label: string
+  description: string
+}> = [
+  {
+    id: "snapping",
+    label: "Snapping & Keys",
+    description: "Drag chord, maximize button, and Win+Arrow navigation.",
+  },
+  {
+    id: "zones",
+    label: "Zone Behavior",
+    description: "Edge spacing, empty-zone preference, and spatial memory.",
+  },
+  {
+    id: "system",
+    label: "System & Privacy",
+    description: "Startup, Administrator elevation, telemetry, and logs.",
+  },
+]
+
 export function PreferencesDialog({
   open,
   onOpenChange,
@@ -345,6 +372,8 @@ export function PreferencesDialog({
   onOpenConfigFolder,
   onOpenLogsFolder,
 }: PreferencesDialogProps) {
+  const [activeSection, setActiveSection] =
+    useState<PreferencesSectionId>("snapping")
   const [showPayload, setShowPayload] = useState(false)
   const [copiedPayload, setCopiedPayload] = useState(false)
 
@@ -369,166 +398,166 @@ export function PreferencesDialog({
     }
   }
 
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-xl" showCloseButton>
-        <DialogHeader>
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted/60 text-primary">
-              <SlidersHorizontalIcon className="size-4" />
-            </div>
-            <div className="min-w-0 space-y-0.5">
-              <DialogTitle className="text-base">Preferences</DialogTitle>
-              <DialogDescription className="text-xs">
-                Dragging, maximize, keyboard, zones, and startup.
-              </DialogDescription>
-            </div>
+  const sectionIcon = (id: PreferencesSectionId) => {
+    switch (id) {
+      case "snapping":
+        return <MousePointerClickIcon className="size-3.5 shrink-0" />
+      case "zones":
+        return <LayoutGridIcon className="size-3.5 shrink-0" />
+      case "system":
+        return <ShieldCheckIcon className="size-3.5 shrink-0" />
+      default: {
+        const _exhaustive: never = id
+        return _exhaustive
+      }
+    }
+  }
+
+  const activeSectionMeta =
+    PREFERENCES_SECTIONS.find((s) => s.id === activeSection) ??
+    PREFERENCES_SECTIONS[0]
+
+  const renderSectionContent = () => {
+    switch (activeSection) {
+      case "snapping":
+        return (
+          <div className="space-y-3">
+            <section className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
+              <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                Dragging
+              </div>
+              <FieldGroup className="gap-3">
+                <Field
+                  orientation="horizontal"
+                  className="items-center has-[>[data-slot=field-content]]:items-center"
+                >
+                  <FieldContent className="min-w-0">
+                    <FieldLabel id="pref-drag-snap-label">
+                      Drag to snap
+                    </FieldLabel>
+                    <FieldDescription>
+                      Off, always on drag, or a modifier chord + Drag
+                    </FieldDescription>
+                  </FieldContent>
+                  <DragSnapTriSelect
+                    enabled={general.dragSnapEnabled}
+                    modifiers={general.dragSnapModifiers}
+                    onChange={(next) => onUpdateGeneral(next)}
+                  />
+                </Field>
+
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="pref-smooth-snap">
+                      Smooth snap motion
+                    </FieldLabel>
+                    <FieldDescription>
+                      Glide windows and zone previews smoothly
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="pref-smooth-snap"
+                    size="sm"
+                    checked={general.animateWindowSnap ?? true}
+                    onCheckedChange={(checked) =>
+                      onUpdateGeneral({ animateWindowSnap: checked })
+                    }
+                  />
+                </Field>
+              </FieldGroup>
+            </section>
+
+            <section className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
+              <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                Maximize &amp; Keyboard
+              </div>
+              <FieldGroup className="gap-3">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="pref-max-snap">
+                      Click maximize snaps to zone
+                    </FieldLabel>
+                    <FieldDescription>
+                      Uses the zone under the window — hold Alt for full screen
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="pref-max-snap"
+                    size="sm"
+                    checked={general.snapOnMaximize}
+                    onCheckedChange={(checked) =>
+                      onUpdateGeneral({ snapOnMaximize: checked })
+                    }
+                  />
+                </Field>
+
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="pref-caption-flyout">
+                      Hover maximize to choose a zone
+                    </FieldLabel>
+                    <FieldDescription>
+                      Latch zone picker (replaces Windows snap layouts while on)
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="pref-caption-flyout"
+                    size="sm"
+                    checked={general.captionSnapFlyout ?? true}
+                    onCheckedChange={(checked) =>
+                      onUpdateGeneral({ captionSnapFlyout: checked })
+                    }
+                  />
+                </Field>
+
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel
+                      htmlFor="pref-win-arrow"
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <KbdGroup className="pointer-events-none">
+                        <Kbd aria-label="Windows">
+                          <svg
+                            viewBox="0 0 16 16"
+                            className="size-3"
+                            aria-hidden="true"
+                          >
+                            <path
+                              fill="currentColor"
+                              d="M0 2.2 6.6 1.3v6.2H0zm7.4-.9L16 0v7.5H7.4zM0 8.7h6.6v6.2L0 13.9zm7.4 0H16V16l-8.6-1.2z"
+                            />
+                          </svg>
+                        </Kbd>
+                        <span className="px-0.5 text-[10px] text-muted-foreground/70">
+                          +
+                        </span>
+                        <Kbd>Arrows</Kbd>
+                      </KbdGroup>
+                      <span>zone move</span>
+                    </FieldLabel>
+                    <FieldDescription>
+                      Move the focused window across Latch zones
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="pref-win-arrow"
+                    size="sm"
+                    checked={general.winArrowSnap ?? true}
+                    onCheckedChange={(checked) =>
+                      onUpdateGeneral({ winArrowSnap: checked })
+                    }
+                  />
+                </Field>
+              </FieldGroup>
+            </section>
           </div>
-        </DialogHeader>
+        )
 
-        <DialogBody className="space-y-3.5 text-xs">
-          <section className="space-y-3 rounded-md border bg-muted/20 p-3">
-            <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Dragging
-            </div>
-            <FieldGroup className="gap-3">
-              <Field
-                orientation="horizontal"
-                className="items-center has-[>[data-slot=field-content]]:items-center"
-              >
-                <FieldContent className="min-w-0">
-                  <FieldLabel id="pref-drag-snap-label">
-                    Drag to snap
-                  </FieldLabel>
-                  <FieldDescription>
-                    Off, always on drag, or a modifier chord + Drag
-                  </FieldDescription>
-                </FieldContent>
-                <DragSnapTriSelect
-                  enabled={general.dragSnapEnabled}
-                  modifiers={general.dragSnapModifiers}
-                  onChange={(next) => onUpdateGeneral(next)}
-                />
-              </Field>
-
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="pref-smooth-snap">
-                    Smooth snap motion
-                  </FieldLabel>
-                  <FieldDescription>
-                    Glide windows and zone previews smoothly
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="pref-smooth-snap"
-                  size="sm"
-                  checked={general.animateWindowSnap ?? true}
-                  onCheckedChange={(checked) =>
-                    onUpdateGeneral({ animateWindowSnap: checked })
-                  }
-                />
-              </Field>
-            </FieldGroup>
-          </section>
-
-          <section className="space-y-3 rounded-md border bg-muted/20 p-3">
-            <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Maximize
-            </div>
-            <FieldGroup className="gap-3">
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="pref-max-snap">
-                    Click maximize snaps to zone
-                  </FieldLabel>
-                  <FieldDescription>
-                    Uses the zone under the window — hold Alt for full screen
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="pref-max-snap"
-                  size="sm"
-                  checked={general.snapOnMaximize}
-                  onCheckedChange={(checked) =>
-                    onUpdateGeneral({ snapOnMaximize: checked })
-                  }
-                />
-              </Field>
-
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="pref-caption-flyout">
-                    Hover maximize to choose a zone
-                  </FieldLabel>
-                  <FieldDescription>
-                    Latch zone picker (replaces Windows snap layouts while on)
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="pref-caption-flyout"
-                  size="sm"
-                  checked={general.captionSnapFlyout ?? true}
-                  onCheckedChange={(checked) =>
-                    onUpdateGeneral({ captionSnapFlyout: checked })
-                  }
-                />
-              </Field>
-            </FieldGroup>
-          </section>
-
-          <section className="space-y-3 rounded-md border bg-muted/20 p-3">
-            <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Keyboard
-            </div>
-            <FieldGroup className="gap-3">
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel
-                    htmlFor="pref-win-arrow"
-                    className="inline-flex items-center gap-1.5"
-                  >
-                    <KbdGroup className="pointer-events-none">
-                      <Kbd aria-label="Windows">
-                        <svg
-                          viewBox="0 0 16 16"
-                          className="size-3"
-                          aria-hidden="true"
-                        >
-                          <path
-                            fill="currentColor"
-                            d="M0 2.2 6.6 1.3v6.2H0zm7.4-.9L16 0v7.5H7.4zM0 8.7h6.6v6.2L0 13.9zm7.4 0H16V16l-8.6-1.2z"
-                          />
-                        </svg>
-                      </Kbd>
-                      <span className="px-0.5 text-[10px] text-muted-foreground/70">
-                        +
-                      </span>
-                      <Kbd>Arrows</Kbd>
-                    </KbdGroup>
-                    <span>zone move</span>
-                  </FieldLabel>
-                  <FieldDescription>
-                    Move the focused window across Latch zones
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="pref-win-arrow"
-                  size="sm"
-                  checked={general.winArrowSnap ?? true}
-                  onCheckedChange={(checked) =>
-                    onUpdateGeneral({ winArrowSnap: checked })
-                  }
-                />
-              </Field>
-            </FieldGroup>
-          </section>
-
-          <section className="space-y-3 rounded-md border bg-muted/20 p-3">
-            <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Zones
-            </div>
-            <FieldGroup className="gap-3">
+      case "zones":
+        return (
+          <section className="space-y-3.5 rounded-lg border bg-muted/20 p-3.5">
+            <FieldGroup className="gap-3.5">
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel>Zone gap</FieldLabel>
@@ -606,16 +635,16 @@ export function PreferencesDialog({
                     Hint the last zone per app on drag — never auto-places
                   </FieldDescription>
                 </FieldContent>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2.5">
                   {onClearSpatialMemory ? (
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-xs"
+                      variant="outline"
+                      size="xs"
+                      className="h-6 px-2 text-[11px]"
                       onClick={onClearSpatialMemory}
                     >
-                      Clear
+                      Clear memory
                     </Button>
                   ) : null}
                   <Switch
@@ -630,126 +659,130 @@ export function PreferencesDialog({
               </Field>
             </FieldGroup>
           </section>
+        )
 
-          <section className="space-y-3 rounded-md border bg-muted/20 p-3">
-            <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              System &amp; Privacy
-            </div>
-
-            <FieldGroup className="gap-3">
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="pref-start-windows">
-                    Start with Windows
-                  </FieldLabel>
-                  <FieldDescription>
-                    Launch quietly in tray at sign-in
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="pref-start-windows"
-                  size="sm"
-                  checked={general.startWithWindows ?? false}
-                  onCheckedChange={(checked) =>
-                    onUpdateGeneral({ startWithWindows: checked })
-                  }
-                />
-              </Field>
-
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <div className="flex items-center gap-1.5">
-                    <FieldLabel htmlFor="pref-always-admin">
-                      Always run as Admin
-                    </FieldLabel>
-                    {isElevated ? (
-                      <span className="rounded-full border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
-                        Active
-                      </span>
-                    ) : null}
-                  </div>
-                  <FieldDescription>
-                    Snap &amp; force borderless on elevated games
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="pref-always-admin"
-                  size="sm"
-                  checked={general.alwaysRunAsAdmin ?? false}
-                  onCheckedChange={(checked) =>
-                    onUpdateGeneral({ alwaysRunAsAdmin: checked })
-                  }
-                />
-              </Field>
-
-              <div className="space-y-2">
+      case "system":
+        return (
+          <div className="space-y-3">
+            <section className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
+              <FieldGroup className="gap-3">
                 <Field orientation="horizontal">
                   <FieldContent>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <FieldLabel htmlFor="pref-telemetry">
-                        Anonymous usage stats
-                      </FieldLabel>
-                      <button
-                        type="button"
-                        onClick={() => setShowPayload((v) => !v)}
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded border px-1.5 py-px text-[10px] font-medium transition-colors",
-                          showPayload
-                            ? "border-primary/40 bg-primary/12 text-primary"
-                            : "border-border/80 bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                        )}
-                      >
-                        <CodeXmlIcon className="size-2.5 text-primary" />
-                        {showPayload ? "Hide payload" : "Inspect payload"}
-                      </button>
-                    </div>
+                    <FieldLabel htmlFor="pref-start-windows">
+                      Start with Windows
+                    </FieldLabel>
                     <FieldDescription>
-                      Zero PII — turning off deletes install ID
+                      Launch quietly in tray at sign-in
                     </FieldDescription>
                   </FieldContent>
                   <Switch
-                    id="pref-telemetry"
+                    id="pref-start-windows"
                     size="sm"
-                    checked={telemetry.enabled}
+                    checked={general.startWithWindows ?? false}
                     onCheckedChange={(checked) =>
-                      onUpdateGeneral({ telemetryEnabled: checked })
+                      onUpdateGeneral({ startWithWindows: checked })
                     }
                   />
                 </Field>
 
-                {showPayload ? (
-                  <div className="space-y-1.5 rounded-md border bg-background/65 p-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Exact JSON sent when enabled
-                      </span>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <div className="flex items-center gap-1.5">
+                      <FieldLabel htmlFor="pref-always-admin">
+                        Always run as Admin
+                      </FieldLabel>
+                      {isElevated ? (
+                        <span className="rounded-full border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+                          Active
+                        </span>
+                      ) : null}
+                    </div>
+                    <FieldDescription>
+                      Snap &amp; force borderless on elevated games
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="pref-always-admin"
+                    size="sm"
+                    checked={general.alwaysRunAsAdmin ?? false}
+                    onCheckedChange={(checked) =>
+                      onUpdateGeneral({ alwaysRunAsAdmin: checked })
+                    }
+                  />
+                </Field>
+
+                <div className="space-y-2">
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldLabel htmlFor="pref-telemetry">
+                        Anonymous usage stats
+                      </FieldLabel>
+                      <FieldDescription>
+                        Zero PII — turning off deletes install ID
+                      </FieldDescription>
+                    </FieldContent>
+                    <div className="flex shrink-0 items-center gap-2.5">
                       <Button
                         type="button"
                         variant="outline"
                         size="xs"
-                        onClick={handleCopyPayload}
-                      >
-                        {copiedPayload ? (
-                          <CheckIcon
-                            data-icon="inline-start"
-                            className="text-primary"
-                          />
-                        ) : (
-                          <CopyIcon data-icon="inline-start" />
+                        onClick={() => setShowPayload((v) => !v)}
+                        className={cn(
+                          "h-6 gap-1 px-2 text-[11px]",
+                          showPayload &&
+                            "border-primary/40 bg-primary/12 text-primary"
                         )}
-                        {copiedPayload ? "Copied" : "Copy"}
+                      >
+                        <CodeXmlIcon className="size-3 text-primary" />
+                        {showPayload ? "Hide payload" : "Inspect payload"}
                       </Button>
+                      <Switch
+                        id="pref-telemetry"
+                        size="sm"
+                        checked={telemetry.enabled}
+                        onCheckedChange={(checked) =>
+                          onUpdateGeneral({ telemetryEnabled: checked })
+                        }
+                      />
                     </div>
-                    <pre className="max-h-36 overflow-auto font-mono text-[10.5px] leading-relaxed text-muted-foreground">
-                      {telemetry.previewJson}
-                    </pre>
-                  </div>
-                ) : null}
-              </div>
+                  </Field>
 
+                  {showPayload ? (
+                    <div className="space-y-1.5 rounded-md border bg-background/65 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Exact JSON sent when enabled
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={handleCopyPayload}
+                        >
+                          {copiedPayload ? (
+                            <CheckIcon
+                              data-icon="inline-start"
+                              className="text-primary"
+                            />
+                          ) : (
+                            <CopyIcon data-icon="inline-start" />
+                          )}
+                          {copiedPayload ? "Copied" : "Copy"}
+                        </Button>
+                      </div>
+                      <pre className="max-h-32 overflow-auto font-mono text-[10.5px] leading-relaxed text-muted-foreground">
+                        {telemetry.previewJson}
+                      </pre>
+                    </div>
+                  ) : null}
+                </div>
+              </FieldGroup>
+            </section>
+
+            <section className="rounded-lg border bg-muted/20 p-3.5">
               <Field orientation="horizontal">
                 <FieldContent className="min-w-0">
-                  <FieldLabel>Configuration file</FieldLabel>
+                  <FieldLabel>Configuration &amp; diagnostics</FieldLabel>
                   <FieldDescription
                     className="truncate font-mono text-[10.5px]"
                     title={configPath}
@@ -757,7 +790,7 @@ export function PreferencesDialog({
                     {configFolderHint || configPath}
                   </FieldDescription>
                 </FieldContent>
-                <div className="flex shrink-0 flex-col gap-1.5">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <Button
                     type="button"
                     variant="outline"
@@ -765,7 +798,7 @@ export function PreferencesDialog({
                     onClick={onOpenConfigFolder}
                   >
                     <FolderOpenIcon data-icon="inline-start" />
-                    Open config folder
+                    Config folder
                   </Button>
                   <Button
                     type="button"
@@ -774,13 +807,74 @@ export function PreferencesDialog({
                     onClick={onOpenLogsFolder}
                   >
                     <FolderOpenIcon data-icon="inline-start" />
-                    Open logs folder
+                    Logs folder
                   </Button>
                 </div>
               </Field>
-            </FieldGroup>
-          </section>
-        </DialogBody>
+            </section>
+          </div>
+        )
+
+      default: {
+        const _exhaustive: never = activeSection
+        return _exhaustive
+      }
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[680px]" showCloseButton>
+        <DialogHeader className="border-b border-border/60 px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted/60 text-primary">
+              <SlidersHorizontalIcon className="size-4" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <DialogTitle className="text-base">Preferences</DialogTitle>
+              <DialogDescription className="text-xs">
+                {activeSectionMeta.description}
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="grid min-h-[340px] grid-cols-1 sm:grid-cols-[180px_1fr]">
+          <nav
+            aria-label="Preference categories"
+            className="flex flex-row gap-1 border-b border-border/60 bg-muted/15 p-2 sm:flex-col sm:border-r sm:border-b-0 sm:p-2.5"
+          >
+            {PREFERENCES_SECTIONS.map((section) => {
+              const selected = activeSection === section.id
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  onClick={() => setActiveSection(section.id)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    selected
+                      ? "border border-border/80 bg-background text-foreground shadow-2xs"
+                      : "border border-transparent text-muted-foreground hover:bg-muted/45 hover:text-foreground"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      selected ? "text-primary" : "text-muted-foreground"
+                    )}
+                  >
+                    {sectionIcon(section.id)}
+                  </span>
+                  <span className="truncate">{section.label}</span>
+                </button>
+              )
+            })}
+          </nav>
+
+          <DialogBody className="max-h-[min(72vh,520px)] overflow-y-auto p-4 text-xs">
+            {renderSectionContent()}
+          </DialogBody>
+        </div>
       </DialogContent>
     </Dialog>
   )

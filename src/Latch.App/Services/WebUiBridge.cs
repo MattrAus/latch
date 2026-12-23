@@ -43,7 +43,11 @@ public sealed class WebUiBridge
     private readonly Func<bool>? _getIsWindowActive;
     private readonly Func<bool>? _getMicaEnabled;
     private readonly Action<WindowControlAction>? _controlWindow;
+    private readonly Action<bool>? _setLivePreviewEnabled;
     private string _statusText = "Ready — Drag windows with your bind chord to snap into a zone.";
+    private readonly Dictionary<string, string> _sentWindowIcons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sentKnownAppIcons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _sentRuleIcons = new(StringComparer.OrdinalIgnoreCase);
 
     public WebUiBridge(
         AppServices services,
@@ -52,7 +56,8 @@ public sealed class WebUiBridge
         Func<bool>? getIsMaximized = null,
         Action<WindowControlAction>? controlWindow = null,
         Func<bool>? getIsWindowActive = null,
-        Func<bool>? getMicaEnabled = null)
+        Func<bool>? getMicaEnabled = null,
+        Action<bool>? setLivePreviewEnabled = null)
     {
         _services = services;
         _postJsonToWeb = postJsonToWeb;
@@ -61,6 +66,7 @@ public sealed class WebUiBridge
         _controlWindow = controlWindow;
         _getIsWindowActive = getIsWindowActive;
         _getMicaEnabled = getMicaEnabled;
+        _setLivePreviewEnabled = setLivePreviewEnabled;
     }
 
     public void SetStatus(string statusText, string? toastLevel = null)
@@ -80,6 +86,37 @@ public sealed class WebUiBridge
         }
 
         PushState();
+    }
+
+    public void InvalidateSentIcons()
+    {
+        _sentWindowIcons.Clear();
+        _sentKnownAppIcons.Clear();
+        _sentRuleIcons.Clear();
+    }
+
+    public void ClearMonitorPreviews()
+    {
+        _postJsonToWeb(JsonSerializer.Serialize(new { type = "monitorPreviewCleared" }, JsonOptions));
+    }
+
+    public void PushMonitorPreviews(IReadOnlyList<MonitorLivePreviewFrame> frames)
+    {
+        if (frames.Count == 0)
+        {
+            return;
+        }
+
+        var json = JsonSerializer.Serialize(new
+        {
+            type = "monitorPreview",
+            frames = frames.Select(f => new
+            {
+                monitorKey = f.MonitorKey,
+                dataUrl = f.DataUrl,
+            }).ToList(),
+        }, JsonOptions);
+        _postJsonToWeb(json);
     }
 
     public void PushToast(string level, string message)
@@ -262,15 +299,16 @@ public sealed class WebUiBridge
             var visual = _services.AppIcons.ResolveForWindow(w.ExeName, w.ExePath);
             var isPinned = _services.Borderless.IsWindowPinned(w.Hwnd);
             var hasPreLatch = _services.Snapper.HasPreLatchState(w.Hwnd);
+            var hwndText = FormatHwnd(w.Hwnd);
 
             return new
             {
-                hwnd = FormatHwnd(w.Hwnd),
+                hwnd = hwndText,
                 title = w.Title,
                 exeName = w.ExeName,
                 exePath = visual.ExePath,
                 appName = visual.AppName,
-                iconDataUrl = visual.IconDataUrl,
+                iconDataUrl = TakeIconIfChanged(_sentWindowIcons, hwndText + "|" + w.ExeName, visual.IconDataUrl),
                 monitorKey = w.Monitor?.Key,
                 isPinned,
                 isRecentTarget = lastTarget != IntPtr.Zero ? w.Hwnd == lastTarget : i == 0,
@@ -285,7 +323,7 @@ public sealed class WebUiBridge
             exeName = a.ExeName,
             appName = a.AppName,
             exePath = a.ExePath,
-            iconDataUrl = a.IconDataUrl,
+            iconDataUrl = TakeIconIfChanged(_sentKnownAppIcons, a.ExeName, a.IconDataUrl),
             isRunning = a.IsRunning,
             source = a.Source,
         }).ToList();
@@ -299,7 +337,7 @@ public sealed class WebUiBridge
                 exeName = r.ExeName,
                 exePath = visual.ExePath ?? r.ExePath,
                 appName = visual.AppName,
-                iconDataUrl = visual.IconDataUrl,
+                iconDataUrl = TakeIconIfChanged(_sentRuleIcons, r.ExeName, visual.IconDataUrl),
                 presetName = r.PresetName,
                 monitorKey = r.MonitorKey,
                 targetZoneIndex = r.TargetZoneIndex,
@@ -435,9 +473,62 @@ public sealed class WebUiBridge
             switch (cmdType)
             {
                 case "getState":
+                    InvalidateSentIcons();
+                    PushState();
+                    break;
+
                 case "refreshWindows":
                     PushState();
                     break;
+
+                case "setLiveMonitorPreview":
+                {
+                    var enabled = root.TryGetProperty("enabled", out var liveProp)
+                        && liveProp.ValueKind == JsonValueKind.True;
+                    _setLivePreviewEnabled?.Invoke(enabled);
+                    break;
+                }
+
+                case "reportPreviewStageBounds":
+                {
+                    var left = root.TryGetProperty("left", out var l) ? l.GetDouble() : 0;
+                    var top = root.TryGetProperty("top", out var t) ? t.GetDouble() : 0;
+                    var width = root.TryGetProperty("width", out var w) ? w.GetDouble() : 0;
+                    var height = root.TryGetProperty("height", out var h) ? h.GetDouble() : 0;
+                    _services.LivePreview.SetStageClientBounds(left, top, width, height);
+                    break;
+                }
+
+                case "reportPreviewBezels":
+                {
+                    if (!root.TryGetProperty("bezels", out var bezelsEl)
+                        || bezelsEl.ValueKind != JsonValueKind.Array)
+                    {
+                        break;
+                    }
+
+                    var bezels = new List<PreviewBezelBounds>();
+                    foreach (var item in bezelsEl.EnumerateArray())
+                    {
+                        var key = item.TryGetProperty("monitorKey", out var keyEl)
+                            ? keyEl.GetString()
+                            : null;
+                        if (string.IsNullOrWhiteSpace(key))
+                        {
+                            continue;
+                        }
+
+                        bezels.Add(new PreviewBezelBounds(
+                            key,
+                            item.TryGetProperty("left", out var bl) ? bl.GetDouble() : 0,
+                            item.TryGetProperty("top", out var bt) ? bt.GetDouble() : 0,
+                            item.TryGetProperty("width", out var bw) ? bw.GetDouble() : 0,
+                            item.TryGetProperty("height", out var bh) ? bh.GetDouble() : 0));
+                    }
+
+                    _services.LivePreview.SetBezelClientBounds(bezels);
+                    break;
+                }
 
                 case "syncWindowTheme":
                 {
@@ -1611,6 +1702,27 @@ public sealed class WebUiBridge
             ? el.GetString()
             : null;
 
+    private static string? TakeIconIfChanged(
+        Dictionary<string, string> sent,
+        string key,
+        string? iconDataUrl)
+    {
+        if (string.IsNullOrEmpty(iconDataUrl))
+        {
+            sent.Remove(key);
+            return iconDataUrl;
+        }
+
+        if (sent.TryGetValue(key, out var previous)
+            && string.Equals(previous, iconDataUrl, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        sent[key] = iconDataUrl;
+        return iconDataUrl;
+    }
+
     private static string FormatHwnd(IntPtr hwnd) =>
         hwnd.ToInt64().ToString(CultureInfo.InvariantCulture);
 
@@ -1702,6 +1814,10 @@ public sealed class WebUiBridge
         {
             PushToast("error", _statusText);
         }
+        else if (LatchUpdateService.IsExpectedUnavailableFeed(message))
+        {
+            PushToast("info", _statusText);
+        }
         else if (message.StartsWith("You're on the latest", StringComparison.OrdinalIgnoreCase))
         {
             PushToast("success", _statusText);
@@ -1757,6 +1873,6 @@ public sealed class WebUiBridge
             return plus >= 0 ? informational[..plus] : informational;
         }
 
-        return assembly.GetName().Version?.ToString(3) ?? "0.1.3";
+        return assembly.GetName().Version?.ToString(3) ?? "0.1.4";
     }
 }

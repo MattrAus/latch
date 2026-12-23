@@ -29,6 +29,8 @@ public sealed class HighlightService : IDisposable
     private DispatcherTimer? _stationaryShiftTimer;
     private IntPtr _dragLocationHook;
     private Action? _dragSampleCallback;
+    private bool _dragSampleRunning;
+    private bool _dragSampleAgain;
     private string? _lastHoverKey;
     private string _lastHoverSpanKey = string.Empty;
     private string _lastHoverPlacementKey = string.Empty;
@@ -58,7 +60,7 @@ public sealed class HighlightService : IDisposable
             {
                 Interval = TimeSpan.FromMilliseconds(16),
             };
-            _stationaryShiftTimer.Tick += (_, _) => _dragSampleCallback?.Invoke();
+            _stationaryShiftTimer.Tick += (_, _) => RunDragSample();
 
             ready.Set();
             Dispatcher.Run();
@@ -136,7 +138,7 @@ public sealed class HighlightService : IDisposable
             }
 
             _stationaryShiftTimer?.Start();
-            sampleCallback();
+            RunDragSample();
         }, DispatcherPriority.Input);
     }
 
@@ -326,13 +328,44 @@ public sealed class HighlightService : IDisposable
             return;
         }
 
-        _dragSampleCallback?.Invoke();
+        RunDragSample();
+    }
+
+    private void RunDragSample()
+    {
+        if (_dragSampleCallback is null)
+        {
+            return;
+        }
+
+        if (_dragSampleRunning)
+        {
+            _dragSampleAgain = true;
+            return;
+        }
+
+        _dragSampleRunning = true;
+        try
+        {
+            do
+            {
+                _dragSampleAgain = false;
+                _dragSampleCallback?.Invoke();
+            }
+            while (_dragSampleAgain && _dragSampleCallback is not null);
+        }
+        finally
+        {
+            _dragSampleRunning = false;
+        }
     }
 
     private void UnhookDragLocationCore()
     {
         _stationaryShiftTimer?.Stop();
         _dragSampleCallback = null;
+        _dragSampleRunning = false;
+        _dragSampleAgain = false;
         if (_dragLocationHook != IntPtr.Zero)
         {
             NativeMethods.UnhookWinEvent(_dragLocationHook);

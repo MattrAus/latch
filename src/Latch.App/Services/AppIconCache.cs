@@ -129,7 +129,16 @@ public sealed partial class AppIconCache
     private readonly ConcurrentDictionary<string, string> _exeNameToPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _exeNameToFriendlyHint = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, AppVisualInfo> _recentlySeenRunning = new(StringComparer.OrdinalIgnoreCase);
+    private readonly WindowsThemeService? _theme;
+    private readonly object _brandIconGate = new();
     private volatile IReadOnlyList<AppVisualInfo> _discoveredCatalog = [];
+    private string? _brandIconDataUrl;
+    private string? _brandIconKey;
+
+    public AppIconCache(WindowsThemeService? theme = null)
+    {
+        _theme = theme;
+    }
 
     public event Action? CatalogUpdated;
 
@@ -155,19 +164,20 @@ public sealed partial class AppIconCache
 
         if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
         {
-            var resolved = GetOrExtractByPath(exePath, null);
+            var resolved = WithLiveBrandIcon(GetOrExtractByPath(exePath, null));
             _recentlySeenRunning[cleanExe] = resolved;
             return resolved;
         }
 
         if (_exeNameToPath.TryGetValue(cleanExe, out var knownPath) && File.Exists(knownPath))
         {
-            var resolved = GetOrExtractByPath(knownPath, null);
+            var resolved = WithLiveBrandIcon(GetOrExtractByPath(knownPath, null));
             _recentlySeenRunning[cleanExe] = resolved;
             return resolved;
         }
 
-        var fallback = new AppVisualInfo(cleanExe, null, ResolveFriendlyName(cleanExe, null, null), null);
+        var fallback = WithLiveBrandIcon(
+            new AppVisualInfo(cleanExe, null, ResolveFriendlyName(cleanExe, null, null), null));
         _recentlySeenRunning.TryAdd(cleanExe, fallback);
         return fallback;
     }
@@ -182,34 +192,87 @@ public sealed partial class AppIconCache
 
         if (!string.IsNullOrWhiteSpace(ruleExePath) && File.Exists(ruleExePath))
         {
-            return GetOrExtractByPath(ruleExePath, null);
+            return WithLiveBrandIcon(GetOrExtractByPath(ruleExePath, null));
         }
 
         if (_exeNameToPath.TryGetValue(cleanExe, out var knownPath) && File.Exists(knownPath))
         {
-            return GetOrExtractByPath(knownPath, null);
+            return WithLiveBrandIcon(GetOrExtractByPath(knownPath, null));
         }
 
         var appPathsResolved = TryLookupRegistryAppPath(cleanExe);
         if (appPathsResolved is not null && File.Exists(appPathsResolved))
         {
             _exeNameToPath[cleanExe] = appPathsResolved;
-            return GetOrExtractByPath(appPathsResolved, null);
+            return WithLiveBrandIcon(GetOrExtractByPath(appPathsResolved, null));
         }
 
         _exeNameToFriendlyHint.TryGetValue(cleanExe, out var hint);
-        return new AppVisualInfo(cleanExe, ruleExePath, ResolveFriendlyName(cleanExe, null, hint), null);
+        return WithLiveBrandIcon(
+            new AppVisualInfo(cleanExe, ruleExePath, ResolveFriendlyName(cleanExe, null, hint), null));
     }
 
     public AppVisualInfo ResolveExecutableFile(string fullPath)
     {
-        var resolved = GetOrExtractByPath(fullPath, null);
+        var resolved = WithLiveBrandIcon(GetOrExtractByPath(fullPath, null));
         if (!string.IsNullOrEmpty(resolved.ExeName))
         {
             _recentlySeenRunning[resolved.ExeName] = resolved;
         }
 
         return resolved;
+    }
+
+    /// <summary>
+    /// Latch.exe ships a stock ApplicationIcon. Zone lists and badges should show the
+    /// same live mark as the title bar, including the current Windows accent and theme.
+    /// </summary>
+    private AppVisualInfo WithLiveBrandIcon(AppVisualInfo info)
+    {
+        if (!IsLatchExecutable(info.ExeName) && !IsLatchExecutable(info.ExePath))
+        {
+            return info;
+        }
+
+        var brandIcon = CurrentBrandIconDataUrl();
+        return brandIcon is null ? info : info with { IconDataUrl = brandIcon };
+    }
+
+    private string? CurrentBrandIconDataUrl()
+    {
+        if (_theme is null)
+        {
+            return null;
+        }
+
+        var palette = LatchBrandIcon.PaletteFor(_theme);
+        var key = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{palette.Tile.ToArgb():X8}:{palette.Border.ToArgb():X8}:{palette.Accent.ToArgb():X8}:{palette.UpperPane.ToArgb():X8}:{palette.LowerPane.ToArgb():X8}");
+
+        lock (_brandIconGate)
+        {
+            if (_brandIconDataUrl is not null && string.Equals(_brandIconKey, key, StringComparison.Ordinal))
+            {
+                return _brandIconDataUrl;
+            }
+
+            _brandIconKey = key;
+            _brandIconDataUrl = LatchBrandIcon.CreatePngDataUrl(palette, IconPixelSize);
+            return _brandIconDataUrl;
+        }
+    }
+
+    private static bool IsLatchExecutable(string? pathOrName)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrName))
+        {
+            return false;
+        }
+
+        var file = Path.GetFileName(pathOrName.Trim());
+        return file.Equals("Latch.exe", StringComparison.OrdinalIgnoreCase)
+               || file.Equals("Latch", StringComparison.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<KnownAppEntry> GetKnownApps(IReadOnlyList<OpenWindowInfo> openWindows)
@@ -244,11 +307,12 @@ public sealed partial class AppIconCache
                 continue;
             }
 
+            var recent = WithLiveBrandIcon(item);
             results.Add(new KnownAppEntry(
-                item.ExeName,
-                item.AppName,
-                item.ExePath,
-                item.IconDataUrl,
+                recent.ExeName,
+                recent.AppName,
+                recent.ExePath,
+                recent.IconDataUrl,
                 IsRunning: false,
                 Source: "recent"));
         }
