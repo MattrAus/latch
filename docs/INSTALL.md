@@ -42,8 +42,8 @@ Version for a release tag is taken from the **git tag** (`v0.1.0` → `0.1.0`). 
 **Pre-release:** `0.x` tags (e.g. `v0.1.0`) and tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Stable `1.x` tags are full releases unless they include a pre-release suffix.
 
 ```bash
-git tag v0.1.3
-git push origin v0.1.3
+git tag v0.1.4
+git push origin v0.1.4
 ```
 
 The **Release** workflow will:
@@ -58,7 +58,7 @@ Download the **Setup** asset from the release page for a clean install test.
 ## Local packaging (no upload)
 
 ```powershell
-.\build\package-release.ps1 -Version 0.1.3
+.\build\package-release.ps1 -Version 0.1.4
 # Or omit -Version to use the csproj / script default while Latch is pre-1.0.
 ```
 
@@ -83,7 +83,7 @@ For **Debug** builds only, maintainers can exercise private or pre-release GitHu
 2. Put `LATCH_GITHUB_TOKEN=…` in `%AppData%\Latch\.env.development` (preferred for installed builds), **or** a gitignored repo-root `.env` / `.env.local`, **or** the process environment.
 3. Either:
    - `dotnet run --project src/Latch.App` (Debug) for UI-only checks that do not need Velopack install state, **or**
-   - Pack an installed Debug build: `.\build\package-release.ps1 -Configuration Debug -Version 0.1.3` then run `Releases\Latch-win-Setup.exe` (in-app Check uses the AppData token).
+   - Pack an installed Debug build: `.\build\package-release.ps1 -Configuration Debug -Version 0.1.4` then run `Releases\Latch-win-Setup.exe` (in-app Check uses the AppData token).
 
 `LatchUpdateService` reads the env var into `GithubSource` only under `#if DEBUG`. Never commit tokens. Never bake `LATCH_GITHUB_TOKEN` into Release packs or CI publish folders.
 
