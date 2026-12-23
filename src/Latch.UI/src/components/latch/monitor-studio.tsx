@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
+import { createPortal } from "react-dom"
 import {
   EyeIcon,
   GripVerticalIcon,
@@ -86,6 +87,11 @@ interface DraggedStageWindow {
   hwnd: string
   sourceMonitorKey: string
   sourceZoneIndex: number
+  label: string
+  iconDataUrl?: string | null
+  exeName: string
+  x: number
+  y: number
 }
 
 function zoneDropTargetAtPoint(
@@ -235,6 +241,7 @@ interface MonitorBezelProps {
   onZonePickerChange: (target: ZonePickerTarget | null) => void
   onHoverZone: (zoneIndex: number | null) => void
   onDragStartWindow: (dragged: DraggedStageWindow) => void
+  onDragMoveWindow: (x: number, y: number) => void
   onDragEndWindow: () => void
   onDropTargetChange: (target: ZonePickerTarget | null) => void
   onDropWindowToZone: (
@@ -272,6 +279,7 @@ function MonitorBezel({
   onZonePickerChange,
   onHoverZone,
   onDragStartWindow,
+  onDragMoveWindow,
   onDragEndWindow,
   onDropTargetChange,
   onDropWindowToZone,
@@ -571,7 +579,14 @@ function MonitorBezel({
                                     hwnd: win.hwnd,
                                     sourceMonitorKey: monitor.key,
                                     sourceZoneIndex: zone.index,
+                                    label: win.appName?.trim() || win.title,
+                                    iconDataUrl: win.iconDataUrl,
+                                    exeName: win.exeName,
+                                    x: e.clientX,
+                                    y: e.clientY,
                                   })
+                                } else {
+                                  onDragMoveWindow(e.clientX, e.clientY)
                                 }
 
                                 const target = zoneDropTargetAtPoint(e.clientX, e.clientY)
@@ -1233,6 +1248,9 @@ export function MonitorStudio({
                   onZonePickerChange={setZonePicker}
                   onHoverZone={onHoverZone}
                   onDragStartWindow={setDraggedWindow}
+                  onDragMoveWindow={(x, y) => {
+                    setDraggedWindow((prev) => (prev ? { ...prev, x, y } : prev))
+                  }}
                   onDragEndWindow={() => setDraggedWindow(null)}
                   onDropTargetChange={setDropTarget}
                   onDropWindowToZone={handleDropWindowToZone}
@@ -1248,6 +1266,28 @@ export function MonitorStudio({
       </div>
 
       {layoutRibbon}
+      {draggedWindow
+        ? createPortal(
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed z-[200] flex min-w-40 max-w-64 items-center gap-2 rounded-lg border border-primary/50 bg-[#0b0d12]/95 px-2.5 py-2 text-[13px] font-semibold text-foreground shadow-lg"
+              style={{
+                left: draggedWindow.x + 14,
+                top: draggedWindow.y + 14,
+              }}
+            >
+              <AppIconBadge
+                iconDataUrl={draggedWindow.iconDataUrl}
+                appName={draggedWindow.label}
+                exeName={draggedWindow.exeName}
+                size="sm"
+                monogramFallback
+              />
+              <span className="min-w-0 truncate">{draggedWindow.label}</span>
+            </div>,
+            document.body
+          )
+        : null}
     </section>
   )
 }
