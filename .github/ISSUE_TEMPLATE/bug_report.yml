@@ -6,14 +6,18 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting an issue! Tip: opening **Help → Report a bug…** inside Latch pre-fills your version and display setup automatically.
+        Thanks for the report.
+
+        The fastest path is **About Latch → Report a bug**, or tray **Help → Report a bug…**. Those links fill in version, Windows build, privilege mode, and monitors.
+
+        Please search existing issues first. For setup fixes, see the [support guide](https://github.com/MattrAus/latch/blob/main/.github/SUPPORT.md).
 
   - type: input
     id: version
     attributes:
       label: Latch version
-      description: Shown in Help → About Latch (e.g. v0.1.3)
-      placeholder: "v0.1.3"
+      description: Shown in About Latch. Include the leading v when you know it.
+      placeholder: "v0.1.4"
     validations:
       required: true
 
@@ -21,8 +25,8 @@ body:
     id: windows
     attributes:
       label: Windows version
-      description: Windows 10 or 11 build (run winver if unsure)
-      placeholder: "Windows 11 24H2 (Build 26100)"
+      description: Latch pre-fills the Windows NT build string. You can also paste the winver result.
+      placeholder: "Windows NT 10.0.26100.0"
     validations:
       required: true
 
@@ -30,7 +34,7 @@ body:
     id: privilege
     attributes:
       label: Privilege mode
-      description: Shown in Help → About Latch
+      description: Shown in About Latch as Administrator or Standard.
       options:
         - Administrator
         - Standard
@@ -41,26 +45,26 @@ body:
     id: monitors
     attributes:
       label: Monitor setup
-      description: Resolution, aspect ratio, and Windows scaling %
-      placeholder: "1: 5120x1440 (32:9, Primary) @ 100%"
+      description: Latch pre-fills index, resolution, and Primary. Add aspect ratio or scaling if you know them.
+      placeholder: "1: 5120x1440 (Primary) @ 100%"
     validations:
       required: false
 
   - type: input
     id: target_app
     attributes:
-      label: Target app or game (if applicable)
-      description: Executable or game title affected by snapping, Force mode, or Launch Rules
+      label: Target app or game
+      description: Executable or game title, if the issue is about one app. Note Borderless Windowed or exclusive fullscreen.
       placeholder: "e.g. MarvelRivals-Win64-Shipping.exe (Borderless Windowed)"
 
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
-      description: What did you do leading up to the issue?
+      description: What did you do just before the issue?
       placeholder: |
-        1. Apply layout '...'
-        2. Hold Shift and drag window into Zone 2
+        1. Apply layout "..."
+        2. Hold Shift and drag the window into Zone 2
         3. ...
     validations:
       required: true
@@ -68,7 +72,14 @@ body:
   - type: textarea
     id: behavior
     attributes:
-      label: Expected vs. actual behavior
+      label: Expected vs actual behavior
       description: What should have happened, and what happened instead?
     validations:
       required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. About Latch and Preferences can open the logs folder. Do not paste tokens or personal file paths you do not want public.
+      render: shell

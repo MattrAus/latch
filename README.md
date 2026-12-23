@@ -33,12 +33,12 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
 - **App & Game Launch Rules** — Automatically switch monitor layouts when a specific `.exe` opens, snap or pin it into a target zone, and restore your everyday desktop layout as soon as the game exits.
 - **Effortless Everyday Snapping**
   - **Shift + Drag** any window into a live glass zone overlay
-  - **Snap on Maximize** into the zone under your cursor (`Shift + Maximize` bypasses to full monitor)
-  - **Caption Hover Flyout** when hovering a window's maximize button
+  - **Snap on Maximize** into the zone under the window (`Alt + Maximize` bypasses to full monitor)
+  - **Hover maximize** to open the Latch zone picker
   - **`Win + Arrow` Zone Navigation** across zones with clean modifier handling
 - **Smart Unlatch Restore** — Dragging a latched window out without `Shift` (or pressing `Alt + Win + U`) automatically restores its original pre-Latch width and height.
 - **Zero-UAC Elevated Startup** — Optional scheduled logon task (`LatchStartup`) starts Latch elevated in the system tray at Windows sign-in without UAC prompts, so elevated games and tools snap seamlessly.
-- **Seamless Delta Updates** — Packaged with [Velopack](https://velopack.io/) (`Latch-win-Setup.exe`) for 1-click installs and tiny background delta updates from GitHub Releases.
+- **Seamless Delta Updates** — Packaged with [Velopack](https://velopack.io/) (`Latch-win-Setup.exe`) for 1-click installs and tiny background delta updates from GitHub Releases. While the repository stays private, installed copies will not see those updates.
 
 ### App & Game Launch Rules
 
@@ -50,7 +50,8 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
 
 1. Download **`Latch-win-Setup.exe`** from the [**latest GitHub Release**](https://github.com/MattrAus/latch/releases).
 2. Run `Latch-win-Setup.exe` — Latch installs per-user under `%LocalAppData%\Latch` (self-contained; no separate .NET runtime download required) and launches automatically.
-3. On first launch, choose your startup & admin preferences and click **Start using Latch**.
+3. On first launch, choose startup, admin, and telemetry preferences, then click **Get Started**.
+4. Installed builds check GitHub Releases. While the repository is private, About Latch reports that updates are not public yet.
 
 Installers are **not Authenticode-signed** yet. Windows SmartScreen may warn on first run — choose **More info → Run anyway** if you trust the GitHub Release. See [`docs/INSTALL.md`](docs/INSTALL.md) for packaging and update details.
 
@@ -62,7 +63,7 @@ All shortcuts can be customized or disabled in the **Shortcuts** tab using nativ
 
 | Shortcut | Action |
 | --- | --- |
-| `Shift` + Drag Window | Preview zones and snap window on release (mouse wheel / `1`–`9` switch presets while dragging) |
+| `Shift` + Drag Window | Default bind-and-drag chord: preview zones and snap on release (mouse wheel / `1`–`9` switch presets while dragging). The chord is configurable in Preferences. |
 | `Win` + `Left` / `Right` / `Up` / `Down` | Move focused window to adjacent zone |
 | `Alt + Win + H` | Flash current monitor zones on screen |
 | `Alt + Win + E` | Open interactive on-screen **Edit Zones** overlay |
@@ -81,6 +82,8 @@ All shortcuts can be customized or disabled in the **Shortcuts** tab using nativ
 | `Alt + Win + B` | Force borderless into zone (pin while open) |
 | `Alt + Win + P` | Toggle continuous borderless pin |
 | `Alt + Win + U` | Unlatch window / stop borderless pin |
+| `Alt + Win + O` | Toggle always-on-top for the focused window |
+| `Alt + Win + -` / `=` | Decrease / increase focused window opacity |
 | `Alt + Win + L` | Show / focus the Latch studio window |
 | `Alt + Win + T` | Tile all open windows on the current monitor into the active layout |
 
@@ -105,7 +108,7 @@ Latch.exe --help
 ## Anti-Cheat Safety & Privacy
 
 - **100% Out-of-Process Win32** — Latch **never** calls `SetWindowsHookEx` with a DLL module handle, never uses `CreateRemoteThread` or `WriteProcessMemory`, and never reads game memory. Window tracking uses `SetWinEventHook(..., WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)` and standard `SetWindowPos` / `GetWindowLongPtr` calls, matching how Windows Explorer and FancyZones manage top-level HWNDs.
-- **Strictly Opt-In Anonymous Telemetry** — Nothing is ever sent before you complete setup, and turning off **Share anonymous usage stats** immediately deletes the local random `InstallId` GUID. Payloads contain **zero** personal data (no IP storage, no usernames, no machine names, no window titles, no `.exe` names, and no file paths) — click **Inspect payload** inside the app to view the exact JSON.
+- **Strictly Opt-In Anonymous Telemetry** — Nothing is ever sent before you complete setup, and turning off anonymous usage stats immediately deletes the local random `InstallId` GUID. Payloads contain **zero** personal data (no IP storage, no usernames, no machine names, no window titles, no `.exe` names, and no file paths) — click **Inspect payload** inside the app to view the exact JSON.
 
 Full details: [`docs/PRIVACY.md`](docs/PRIVACY.md).
 

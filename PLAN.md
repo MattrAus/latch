@@ -52,7 +52,7 @@ flowchart LR
 - [x] Optional always-on-top / opacity hotkeys
 
 ### Borderless / games
-- [x] Force 15s / pin while open / unlatch (Alt+Win+B / P / U)
+- [x] Force borderless pin while open / unlatch (Alt+Win+B / P / U)
 - [x] Soft-resistant heuristics
 
 ### Rules & memory

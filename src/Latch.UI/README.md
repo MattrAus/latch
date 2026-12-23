@@ -1,21 +1,23 @@
-# React + TypeScript + Vite + shadcn/ui
+# Latch.UI
 
-This is a template for a new Vite project with React, TypeScript, and shadcn/ui.
+React 19 studio UI for Latch. The WPF host loads the production build from WebView2.
 
-## Adding components
+## Scripts
 
-To add components to your app, run the following command:
-
-```bash
-npx shadcn@latest add button
+```powershell
+pnpm install
+pnpm lint
+pnpm build
+pnpm dev
 ```
 
-This will place the ui components in the `src/components` directory.
+`pnpm build` writes `dist/`, which `Latch.App` copies into `WebUi` at build time.
 
-## Using components
+## Layout
 
-To use the components in your app, import them as follows:
+- `src/App.tsx` — title bar, Workspace / Rules / Shortcuts tabs, Preferences, and About
+- `src/components/latch/` — studio panels and dialogs
+- `src/components/ui/` — shared controls
+- `src/lib/bridge.ts` — WebView2 host messages
 
-```tsx
-import { Button } from "@/components/ui/button"
-```
+Host commands and events are defined by `Latch.App` (`WebUiBridge`). Keep UI types aligned with that bridge.

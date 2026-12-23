@@ -24,8 +24,8 @@ Turning telemetry **off** immediately deletes the local random `InstallId` GUID 
 
 ## Updates
 
-Installed builds check [GitHub Releases](https://github.com/MattrAus/latch/releases) for Velopack packages. Public releases do not require a GitHub token. Latch does not send your files or config as part of an update check.
+Installed builds check [GitHub Releases](https://github.com/MattrAus/latch/releases) for Velopack packages. Release builds do not require a GitHub token. While the repository is private, About Latch reports that updates are not public yet. Latch does not send your files or config as part of an update check.
 
 ## Questions
 
-Open a [GitHub Issue](https://github.com/MattrAus/latch/issues) or use the support link in **Help → About Latch**.
+Open a [GitHub Issue](https://github.com/MattrAus/latch/issues), or use **About Latch → Support guide**.

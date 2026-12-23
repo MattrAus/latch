@@ -2,7 +2,7 @@
 
 Latch ships on Windows with **[Velopack](https://docs.velopack.io/)**: a real setup installer, delta updates, and an out-of-process updater (`Update.exe`) — no DLL injection.
 
-Public builds check **public GitHub Releases**. End users never enter a GitHub token.
+Release builds check **GitHub Releases** and never ask the user for a GitHub token. While `MattrAus/latch` is private, in-app update checks stay quiet until the repository is public.
 
 ## Architecture
 
@@ -28,7 +28,7 @@ Release installers are **not Authenticode-signed**. Windows SmartScreen / Defend
 1. Download **`Latch-win-Setup.exe`** from the latest GitHub Release.
 2. If SmartScreen appears, use **More info → Run anyway** when you trust the source.
 3. Latch installs per-user under `%LocalAppData%\Latch` and launches automatically.
-4. In-app updates use the same public Releases feed — no PAT required.
+4. Installed builds check GitHub Releases and never ask for a token. While the repository is private, About Latch reports that updates are not public yet.
 5. Uninstall removes the app, startup entry, and WebView2 cache (`%LocalAppData%\Latch\WebView2`). Layouts and rules stay in `%AppData%\Latch` so a reinstall can reuse them. Auto-update never deletes `config.json`. For a full reset after uninstall, delete `%AppData%\Latch` or run `Latch.exe --purge-user-data`.
 
 Games: set **Borderless Windowed**. Exclusive fullscreen cannot be snapped. If the game runs as Administrator, run Latch as Administrator too.
@@ -39,7 +39,7 @@ Privacy overview: [`PRIVACY.md`](PRIVACY.md). License: [MIT](../LICENSE).
 
 Version for a release tag is taken from the **git tag** (`v0.1.0` → `0.1.0`). Keep `Version` in `Latch.App.csproj` aligned for local dev; tags drive production builds.
 
-**Pre-release:** tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Normal version tags, including `0.x` (e.g. `v0.1.3`), are published as full GitHub releases and marked latest so they appear on the repository homepage.
+**Pre-release:** tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Normal version tags, including `0.x` (e.g. `v0.1.4`), are published as full GitHub releases and marked latest so they appear on the repository homepage. `v0.1.4` itself was published as a pre-release because that tag was cut before this workflow change.
 
 ```bash
 git tag v0.1.4

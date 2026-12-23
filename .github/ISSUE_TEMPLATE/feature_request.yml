@@ -1,14 +1,23 @@
 name: Feature request
-description: Suggest a new layout tool, snapping workflow, or game rule capability
+description: Suggest a layout tool, snapping workflow, or game-rule capability
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea.
+
+        Describe the workflow first, then the behavior you want. Display setup helps when the request is about ultrawide or multi-monitor layout.
+
+        You can also open this form from **About Latch → Feature request**.
+
   - type: textarea
     id: problem
     attributes:
       label: What workflow or problem would this solve?
-      description: Describe the multi-monitor, ultrawide, or gaming scenario you want to improve.
-      placeholder: "When playing 16:9 games centered on my 32:9 monitor..."
+      description: The multi-monitor, ultrawide, or gaming situation you want to improve.
+      placeholder: "When a 16:9 game is centered on my 32:9 monitor..."
     validations:
       required: true
 
@@ -16,12 +25,20 @@ body:
     id: solution
     attributes:
       label: Proposed behavior
-      description: How would you expect this to look and feel in Latch?
+      description: How should this look and feel in Latch?
     validations:
       required: true
 
   - type: input
     id: setup
     attributes:
-      label: Your display setup (optional)
-      placeholder: "e.g. 49\" 5120x1440 + vertical 2560x1440 side display"
+      label: Display setup
+      description: Optional. Resolution, arrangement, and scaling are enough.
+      placeholder: "5120x1440 32:9 primary, plus a vertical 1440x2560 side display"
+
+  - type: input
+    id: version
+    attributes:
+      label: Latch version
+      description: Optional. Shown in About Latch.
+      placeholder: "v0.1.4"

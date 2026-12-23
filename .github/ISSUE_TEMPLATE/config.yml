@@ -1,11 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Support & Troubleshooting Guide
+  - name: Support and troubleshooting
     url: https://github.com/MattrAus/latch/blob/main/.github/SUPPORT.md
-    about: Quick fixes for elevated games, shortcut conflicts, SmartScreen, and config backups
-  - name: Installation & Updates Guide
+    about: Fixes for elevated games, shortcut conflicts, SmartScreen, private updates, and config backups
+  - name: Installation and updates
     url: https://github.com/MattrAus/latch/blob/main/docs/INSTALL.md
-    about: How Velopack setup, delta updates, and releases work
+    about: Velopack setup, releases, and the current private update feed
   - name: Sponsor Latch on GitHub
     url: https://github.com/sponsors/MattrAus
-    about: Support ongoing open-source development of Latch
+    about: Support ongoing development of Latch
