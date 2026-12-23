@@ -49,6 +49,14 @@ public sealed class DragSnapService : IDisposable
     private RegionLayout? _cachedLeavesLayout;
     private RegionRect _cachedLeavesArea;
     private IReadOnlyList<RegionRect>? _cachedLeaves;
+    private HashSet<int>? _cachedOccupiedZones;
+    private string? _cachedOccupiedMonitorKey;
+    private RegionLayout? _cachedOccupiedLayout;
+    private RegionRect _cachedOccupiedArea;
+    private int? _cachedPreferredZone;
+    private string? _cachedPreferredMonitorKey;
+    private string? _cachedPreferredLayoutName;
+    private bool _preferredZoneResolved;
 
     public DragSnapService(
         LayoutSession layouts,
@@ -176,6 +184,7 @@ public sealed class DragSnapService : IDisposable
             _cachedLeavesMonitorKey = null;
             _cachedLeavesLayout = null;
             _cachedLeaves = null;
+            ClearDragPickCaches();
             _heldDigitKeys.Clear();
         }
 
@@ -250,13 +259,13 @@ public sealed class DragSnapService : IDisposable
             {
                 if (_config.General.PreferEmptyZones)
                 {
-                    var occupied = _snapper.CollectOccupiedZoneIndices(leaves, hwnd);
+                    var occupied = GetOrCollectOccupiedZones(leaves, hwnd, monitor.Key, layout, area);
                     zone = ZoneOccupancy.BiasDragPickTowardEmpty(leaves, zone, pt.X, pt.Y, occupied);
                 }
 
                 if (_spatialMemory is not null)
                 {
-                    var preferred = _spatialMemory.TryGetPreferredZone(hwnd, monitor.Key, layout.Name);
+                    var preferred = GetOrResolvePreferredZone(hwnd, monitor.Key, layout.Name);
                     if (preferred is int pref)
                     {
                         zone = ZoneOccupancy.BiasDragPickTowardPreferred(leaves, zone, pref, pt.X, pt.Y);
@@ -343,6 +352,7 @@ public sealed class DragSnapService : IDisposable
                     if (layout is not null)
                     {
                         _cachedLeaves = null;
+                        ClearDragPickCaches();
                         _highlight.FlashLayout(monitor, layout, TimeSpan.FromMilliseconds(700));
                         StatusChanged?.Invoke($"Layout: {layout.Name}");
                     }
@@ -377,6 +387,7 @@ public sealed class DragSnapService : IDisposable
 
         var layout = _layouts.CyclePresets(monitor.Key, names: null, direction);
         _cachedLeaves = null;
+        ClearDragPickCaches();
         _highlight.FlashLayout(monitor, layout, TimeSpan.FromMilliseconds(700));
         StatusChanged?.Invoke($"Layout: {layout.Name}");
     }
@@ -541,6 +552,57 @@ public sealed class DragSnapService : IDisposable
         return flattened;
     }
 
+    private HashSet<int> GetOrCollectOccupiedZones(
+        IReadOnlyList<RegionRect> leaves,
+        IntPtr hwnd,
+        string monitorKey,
+        RegionLayout layout,
+        RegionRect area)
+    {
+        if (_cachedOccupiedZones is not null
+            && ReferenceEquals(_cachedOccupiedLayout, layout)
+            && _cachedOccupiedMonitorKey == monitorKey
+            && _cachedOccupiedArea == area)
+        {
+            return _cachedOccupiedZones;
+        }
+
+        var occupied = _snapper.CollectOccupiedZoneIndices(leaves, hwnd);
+        _cachedOccupiedZones = occupied;
+        _cachedOccupiedMonitorKey = monitorKey;
+        _cachedOccupiedLayout = layout;
+        _cachedOccupiedArea = area;
+        return occupied;
+    }
+
+    private int? GetOrResolvePreferredZone(IntPtr hwnd, string monitorKey, string? layoutName)
+    {
+        if (_preferredZoneResolved
+            && _cachedPreferredMonitorKey == monitorKey
+            && string.Equals(_cachedPreferredLayoutName, layoutName, StringComparison.OrdinalIgnoreCase))
+        {
+            return _cachedPreferredZone;
+        }
+
+        _cachedPreferredZone = _spatialMemory?.TryGetPreferredZone(hwnd, monitorKey, layoutName);
+        _cachedPreferredMonitorKey = monitorKey;
+        _cachedPreferredLayoutName = layoutName;
+        _preferredZoneResolved = true;
+        return _cachedPreferredZone;
+    }
+
+    private void ClearDragPickCaches()
+    {
+        _cachedOccupiedZones = null;
+        _cachedOccupiedMonitorKey = null;
+        _cachedOccupiedLayout = null;
+        _cachedOccupiedArea = default;
+        _cachedPreferredZone = null;
+        _cachedPreferredMonitorKey = null;
+        _cachedPreferredLayoutName = null;
+        _preferredZoneResolved = false;
+    }
+
     private void EndDrag(IntPtr hwnd)
     {
         IntPtr targetHwnd;
@@ -596,14 +658,15 @@ public sealed class DragSnapService : IDisposable
                     {
                         if (_config.General.PreferEmptyZones)
                         {
-                            var occupied = _snapper.CollectOccupiedZoneIndices(leaves, targetHwnd);
+                            var occupied = GetOrCollectOccupiedZones(
+                                leaves, targetHwnd, releaseMonitor.Key, layout, area);
                             zone = ZoneOccupancy.BiasDragPickTowardEmpty(
                                 leaves, zone, releasePt.X, releasePt.Y, occupied);
                         }
 
                         if (_spatialMemory is not null)
                         {
-                            var preferred = _spatialMemory.TryGetPreferredZone(
+                            var preferred = GetOrResolvePreferredZone(
                                 targetHwnd, releaseMonitor.Key, layout.Name);
                             if (preferred is int pref)
                             {
@@ -742,6 +805,7 @@ public sealed class DragSnapService : IDisposable
             _cachedLeavesMonitorKey = null;
             _cachedLeavesLayout = null;
             _cachedLeaves = null;
+            ClearDragPickCaches();
             _heldDigitKeys.Clear();
         }
 
