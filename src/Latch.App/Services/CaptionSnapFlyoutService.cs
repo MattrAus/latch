@@ -95,6 +95,7 @@ public sealed class CaptionSnapFlyoutService : IDisposable
                 Dismiss();
             }
 
+            SetTimerInterval(TimeSpan.FromMilliseconds(1000));
             return;
         }
 

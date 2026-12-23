@@ -144,6 +144,8 @@ public sealed class AppServices : IDisposable
         WinEvents.Lifecycle += RecipeEngine.Handle;
         WinEvents.Lifecycle += DragSnap.Handle;
         WinEvents.Lifecycle += CaptionSnapFlyout.Handle;
+        DragSnap.DragActiveChanged += active =>
+            mainWindow.Dispatcher.BeginInvoke(() => mainWindow.SetLivePreviewPausedForDrag(active));
         WinEvents.Lifecycle += evt =>
         {
             if (evt.Kind is WindowLifecycleKind.Shown

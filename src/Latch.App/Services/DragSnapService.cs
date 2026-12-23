@@ -78,6 +78,8 @@ public sealed class DragSnapService : IDisposable
     }
 
     public event Action<string>? StatusChanged;
+    public event Action<bool>? DragActiveChanged;
+    private List<(IntPtr Hwnd, RegionRect Bounds)>? _distanceSnapWindows;
 
     /// <summary>
     /// When drag-to-snap is enabled, skip maximize-into-zone for windows that are mid-drag
@@ -190,6 +192,7 @@ public sealed class DragSnapService : IDisposable
 
         InstallMouseHook();
         _highlight.StartDragTracking(root, startMonitor, startLayout, SampleDragOnOverlayThread);
+        DragActiveChanged?.Invoke(true);
     }
 
     private bool IsZoneSnapModifierActive()
@@ -406,18 +409,20 @@ public sealed class DragSnapService : IDisposable
 
         RegionRect? best = null;
         var bestDist = DistanceSnapPx + 1;
-        foreach (var info in _snapper.GetOpenSnappableWindows())
+        foreach (var other in GetOrCacheDistanceSnapWindows(draggingHwnd))
         {
-            if (info.Hwnd == draggingHwnd || !WindowPlacement.TryGetVisibleBounds(info.Hwnd, out var other))
+            if (other.Hwnd == draggingHwnd)
             {
                 continue;
             }
 
+            var otherBounds = other.Bounds;
+
             // Snap left edge to other's right, etc.
-            TryEdge(self.X, other.Right, self.Y, self.Bottom, other.Y, other.Bottom, horizontal: true, out var d1, out var x1);
-            TryEdge(self.Right, other.X, self.Y, self.Bottom, other.Y, other.Bottom, horizontal: true, out var d2, out var x2);
-            TryEdge(self.Y, other.Bottom, self.X, self.Right, other.X, other.Right, horizontal: false, out var d3, out var y1);
-            TryEdge(self.Bottom, other.Y, self.X, self.Right, other.X, other.Right, horizontal: false, out var d4, out var y2);
+            TryEdge(self.X, otherBounds.Right, self.Y, self.Bottom, otherBounds.Y, otherBounds.Bottom, horizontal: true, out var d1, out var x1);
+            TryEdge(self.Right, otherBounds.X, self.Y, self.Bottom, otherBounds.Y, otherBounds.Bottom, horizontal: true, out var d2, out var x2);
+            TryEdge(self.Y, otherBounds.Bottom, self.X, self.Right, otherBounds.X, otherBounds.Right, horizontal: false, out var d3, out var y1);
+            TryEdge(self.Bottom, otherBounds.Y, self.X, self.Right, otherBounds.X, otherBounds.Right, horizontal: false, out var d4, out var y2);
 
             void Consider(double dist, RegionRect candidate)
             {
@@ -474,6 +479,28 @@ public sealed class DragSnapService : IDisposable
 
             _ = horizontal;
         }
+    }
+
+    private IReadOnlyList<(IntPtr Hwnd, RegionRect Bounds)> GetOrCacheDistanceSnapWindows(IntPtr draggingHwnd)
+    {
+        if (_distanceSnapWindows is not null)
+        {
+            return _distanceSnapWindows;
+        }
+
+        var windows = new List<(IntPtr Hwnd, RegionRect Bounds)>();
+        foreach (var info in _snapper.GetOpenSnappableWindows())
+        {
+            if (info.Hwnd == draggingHwnd || !WindowPlacement.TryGetVisibleBounds(info.Hwnd, out var bounds))
+            {
+                continue;
+            }
+
+            windows.Add((info.Hwnd, bounds));
+        }
+
+        _distanceSnapWindows = windows;
+        return windows;
     }
 
     private IntPtr OnMouseHook(int nCode, IntPtr wParam, IntPtr lParam)
@@ -802,6 +829,7 @@ public sealed class DragSnapService : IDisposable
             _hoveredSpanBounds = null;
             _shiftEngaged = false;
             _distanceSnapTarget = null;
+            _distanceSnapWindows = null;
             _cachedLeavesMonitorKey = null;
             _cachedLeavesLayout = null;
             _cachedLeaves = null;
@@ -810,6 +838,10 @@ public sealed class DragSnapService : IDisposable
         }
 
         UninstallMouseHook();
+        if (previousHwnd != IntPtr.Zero)
+        {
+            DragActiveChanged?.Invoke(false);
+        }
 
         if (previousHwnd != IntPtr.Zero)
         {

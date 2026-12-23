@@ -39,8 +39,10 @@ public partial class MainWindow : Window
     private readonly WebUiBridge _bridge;
     private HwndSource? _hwndSource;
     private DispatcherTimer? _displayChangeDebounce;
+    private DispatcherTimer? _windowsChangedDebounce;
     private DispatcherTimer? _livePreviewTimer;
     private bool _livePreviewRequested;
+    private bool _livePreviewPausedForDrag;
     private string _pendingDisplayChangeReason = "display change";
     private bool _webReady;
     private bool _allowClose;
@@ -117,16 +119,35 @@ public partial class MainWindow : Window
 
     public void NotifyWindowsChanged()
     {
-        if (IsVisible && _webReady)
+        if (!IsVisible || !_webReady)
         {
-            _bridge.PushState();
+            return;
         }
+
+        if (_windowsChangedDebounce is null)
+        {
+            _windowsChangedDebounce = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(120),
+            };
+            _windowsChangedDebounce.Tick += (_, _) =>
+            {
+                _windowsChangedDebounce.Stop();
+                if (IsVisible && _webReady)
+                {
+                    _bridge.PushState();
+                }
+            };
+        }
+
+        _windowsChangedDebounce.Stop();
+        _windowsChangedDebounce.Start();
     }
 
     public void SetLivePreviewEnabled(bool enabled)
     {
         _livePreviewRequested = enabled;
-        if (enabled && IsVisible && _webReady)
+        if (enabled && IsVisible && _webReady && !_livePreviewPausedForDrag)
         {
             StartLivePreviewTimer();
             _ = CaptureAndPushLivePreviewAsync();
@@ -134,6 +155,22 @@ public partial class MainWindow : Window
         else
         {
             StopLivePreviewTimer();
+        }
+    }
+
+    public void SetLivePreviewPausedForDrag(bool paused)
+    {
+        _livePreviewPausedForDrag = paused;
+        if (paused)
+        {
+            StopLivePreviewTimer();
+            return;
+        }
+
+        if (_livePreviewRequested && IsVisible && _webReady)
+        {
+            StartLivePreviewTimer();
+            _ = CaptureAndPushLivePreviewAsync();
         }
     }
 
@@ -148,10 +185,21 @@ public partial class MainWindow : Window
             _livePreviewTimer.Tick += OnLivePreviewTick;
         }
 
+        SyncLivePreviewInterval();
         if (!_livePreviewTimer.IsEnabled)
         {
             _livePreviewTimer.Start();
         }
+    }
+
+    private void SyncLivePreviewInterval()
+    {
+        if (_livePreviewTimer is null)
+        {
+            return;
+        }
+
+        _livePreviewTimer.Interval = TimeSpan.FromMilliseconds(_isWindowActive ? 66 : 220);
     }
 
     private void StopLivePreviewTimer()
@@ -916,6 +964,7 @@ public partial class MainWindow : Window
     private void OnWindowActivated(object? sender, EventArgs e)
     {
         _isWindowActive = true;
+        SyncLivePreviewInterval();
         ApplyWindowChrome(_effectiveIsDark);
         if (_webReady)
         {
@@ -926,6 +975,7 @@ public partial class MainWindow : Window
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
         _isWindowActive = false;
+        SyncLivePreviewInterval();
         _services.Hotkeys?.CancelCapture();
         if (_webReady)
         {

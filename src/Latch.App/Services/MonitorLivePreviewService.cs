@@ -29,6 +29,8 @@ public sealed class MonitorLivePreviewService : IDisposable
     private IReadOnlyList<PreviewBezelBounds> _bezelClientBounds = [];
     private LayoutSession? _layouts;
     private Func<IReadOnlyList<OpenWindowInfo>>? _windowsProvider;
+    private IReadOnlyList<OpenWindowInfo> _cachedPreviewWindows = [];
+    private long _cachedPreviewWindowsTick;
     private readonly MemoryStream _jpegStream = new(48 * 1024);
     private readonly ImageCodecInfo? _jpegCodec;
     private readonly EncoderParameters _jpegParams;
@@ -360,7 +362,7 @@ public sealed class MonitorLivePreviewService : IDisposable
         }
 
         var monitors = _monitors.GetMonitors();
-        var windows = _windowsProvider?.Invoke() ?? [];
+        var windows = GetPreviewWindows();
 
         using var g = Graphics.FromImage(frame);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -427,6 +429,19 @@ public sealed class MonitorLivePreviewService : IDisposable
                 }
             }
         }
+    }
+
+    private IReadOnlyList<OpenWindowInfo> GetPreviewWindows()
+    {
+        var now = Environment.TickCount64;
+        if (now - _cachedPreviewWindowsTick < 750)
+        {
+            return _cachedPreviewWindows;
+        }
+
+        _cachedPreviewWindows = _windowsProvider?.Invoke() ?? [];
+        _cachedPreviewWindowsTick = now;
+        return _cachedPreviewWindows;
     }
 
     private static int HashThumb(Bitmap thumb)
