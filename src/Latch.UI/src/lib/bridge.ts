@@ -329,6 +329,13 @@ export type HostEvent =
       type: "updateReadyToRestart"
       version: string
     }
+  | {
+      type: "monitorPreview"
+      frames: Array<{ monitorKey: string; dataUrl: string }>
+    }
+  | {
+      type: "monitorPreviewCleared"
+    }
 
 export type SupportLinkTarget =
   | "sponsor"
@@ -458,6 +465,24 @@ export type UiCommand =
   | { type: "resetShortcut"; actionId: string }
   | { type: "setShortcut"; actionId: string; modifiers: number; virtualKey: number }
   | { type: "clearShortcut"; actionId: string }
+  | { type: "setLiveMonitorPreview"; enabled: boolean }
+  | {
+      type: "reportPreviewStageBounds"
+      left: number
+      top: number
+      width: number
+      height: number
+    }
+  | {
+      type: "reportPreviewBezels"
+      bezels: Array<{
+        monitorKey: string
+        left: number
+        top: number
+        width: number
+        height: number
+      }>
+    }
 
 interface WebView2Bridge {
   postMessage: (message: string) => void
@@ -697,7 +722,7 @@ export const FALLBACK_STATE: AppState = {
   hotkeyRegistrationIssueCount: 0,
   shortcutBindings: [],
   statusText: "Drag windows with your bind chord to snap into a zone.",
-  appVersion: "0.1.3",
+  appVersion: "0.1.4",
   configPath: "%AppData%\\Latch\\config.json",
   updates: {
     checkOnStartup: false,
@@ -716,7 +741,7 @@ export const FALLBACK_STATE: AppState = {
   },
   telemetry: {
     enabled: false,
-    previewJson: "{\n  \"event\": \"install\",\n  \"appVersion\": \"0.1.3\"\n}",
+    previewJson: "{\n  \"event\": \"install\",\n  \"appVersion\": \"0.1.4\"\n}",
   },
 }
 

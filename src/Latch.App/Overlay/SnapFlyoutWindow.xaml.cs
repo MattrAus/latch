@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -8,6 +9,7 @@ using Latch.App.Services;
 using Latch.Core.Regions;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using MediaColor = System.Windows.Media.Color;
+using MediaFontFamily = System.Windows.Media.FontFamily;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using WpfCursors = System.Windows.Input.Cursors;
 using WpfPoint = System.Windows.Point;
@@ -203,16 +205,18 @@ public partial class SnapFlyoutWindow : Window
             return;
         }
 
-        const double canvasW = 220;
-        const double canvasH = 120;
+        const double canvasW = 228;
+        const double canvasH = 124;
         ZoneCanvas.Width = canvasW;
         ZoneCanvas.Height = canvasH;
+        ZoneCountText.Text = leaves.Count == 1 ? "1 zone" : $"{leaves.Count} zones";
 
         var scale = Math.Min(canvasW / Math.Max(1, workArea.Width), canvasH / Math.Max(1, workArea.Height));
         var contentW = workArea.Width * scale;
         var contentH = workArea.Height * scale;
         var offsetX = (canvasW - contentW) / 2;
         var offsetY = (canvasH - contentH) / 2;
+        var labelFont = new MediaFontFamily("Segoe UI Variable Display, Segoe UI");
 
         for (var i = 0; i < leaves.Count; i++)
         {
@@ -223,27 +227,31 @@ public partial class SnapFlyoutWindow : Window
             var textBrush = new SolidColorBrush(_cellTextIdleColor);
             var scaleTransform = new ScaleTransform(1.0, 1.0);
 
+            var labelBlock = new TextBlock
+            {
+                Text = (index + 1).ToString(),
+                FontFamily = labelFont,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = textBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Typography.SetNumeralAlignment(labelBlock, FontNumeralAlignment.Tabular);
+
             var cell = new Border
             {
                 Width = Math.Max(8, (leaf.Width * scale) - 3),
                 Height = Math.Max(8, (leaf.Height * scale) - 3),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(1.5),
+                CornerRadius = new CornerRadius(5),
+                BorderThickness = new Thickness(1.25),
                 BorderBrush = borderBrush,
                 Background = fillBrush,
                 RenderTransformOrigin = new WpfPoint(0.5, 0.5),
                 RenderTransform = scaleTransform,
                 Cursor = WpfCursors.Hand,
                 Tag = index,
-                Child = new TextBlock
-                {
-                    Text = (index + 1).ToString(),
-                    FontSize = 11,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = textBrush,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
+                Child = labelBlock,
             };
 
             cell.MouseEnter += (_, _) => SetHover(index);
@@ -280,31 +288,37 @@ public partial class SnapFlyoutWindow : Window
     {
         if (_theme.IsDarkTheme)
         {
-            ChromeBackgroundBrush.Color = MediaColor.FromArgb(244, 32, 32, 35);
-            ChromeBorderBrush.Color = MediaColor.FromArgb(52, 255, 255, 255);
-            ChromeShadow.Opacity = 0.48;
-            CaptionText.Foreground = new SolidColorBrush(MediaColor.FromRgb(228, 228, 231));
+            ChromeBackgroundBrush.Color = MediaColor.FromArgb(238, 15, 19, 28);
+            ChromeBorderBrush.Color = WindowsThemeService.WithAlpha(_theme.AccentLightColor, 76);
+            ChromeShadow.Opacity = 0.50;
+            CaptionText.Foreground = new SolidColorBrush(MediaColor.FromRgb(248, 250, 252));
+            ZoneCountBackgroundBrush.Color = WindowsThemeService.WithAlpha(_theme.AccentColor, 36);
+            ZoneCountBorderBrush.Color = WindowsThemeService.WithAlpha(_theme.AccentLightColor, 80);
+            ZoneCountText.Foreground = new SolidColorBrush(_theme.AccentLightColor);
 
-            _cellIdleColor = MediaColor.FromArgb(36, 255, 255, 255);
-            _cellHoverColor = WindowsThemeService.WithAlpha(_theme.AccentDarkColor, 175);
-            _borderIdleColor = MediaColor.FromArgb(95, 161, 161, 170);
+            _cellIdleColor = MediaColor.FromArgb(30, 255, 255, 255);
+            _cellHoverColor = WindowsThemeService.WithAlpha(_theme.AccentDarkColor, 185);
+            _borderIdleColor = MediaColor.FromArgb(72, 203, 213, 225);
             _borderHoverColor = _theme.AccentLightColor;
-            _cellTextIdleColor = MediaColor.FromArgb(215, 244, 244, 245);
+            _cellTextIdleColor = MediaColor.FromArgb(225, 241, 245, 249);
             _cellTextHoverColor = Colors.White;
         }
         else
         {
-            ChromeBackgroundBrush.Color = MediaColor.FromArgb(248, 250, 250, 252);
-            ChromeBorderBrush.Color = MediaColor.FromArgb(46, 24, 24, 27);
+            ChromeBackgroundBrush.Color = MediaColor.FromArgb(248, 250, 251, 253);
+            ChromeBorderBrush.Color = WindowsThemeService.WithAlpha(_theme.AccentColor, 68);
             ChromeShadow.Opacity = 0.22;
-            CaptionText.Foreground = new SolidColorBrush(MediaColor.FromRgb(39, 39, 42));
+            CaptionText.Foreground = new SolidColorBrush(MediaColor.FromRgb(15, 23, 42));
+            ZoneCountBackgroundBrush.Color = WindowsThemeService.WithAlpha(_theme.AccentColor, 28);
+            ZoneCountBorderBrush.Color = WindowsThemeService.WithAlpha(_theme.AccentColor, 72);
+            ZoneCountText.Foreground = new SolidColorBrush(_theme.AccentButtonColor);
 
-            _cellIdleColor = MediaColor.FromArgb(18, 24, 24, 27);
-            _cellHoverColor = WindowsThemeService.WithAlpha(_theme.AccentColor, 52);
-            _borderIdleColor = MediaColor.FromArgb(95, 113, 113, 122);
+            _cellIdleColor = MediaColor.FromArgb(16, 15, 23, 42);
+            _cellHoverColor = WindowsThemeService.WithAlpha(_theme.AccentColor, 56);
+            _borderIdleColor = MediaColor.FromArgb(84, 100, 116, 139);
             _borderHoverColor = _theme.AccentButtonColor;
-            _cellTextIdleColor = MediaColor.FromArgb(215, 39, 39, 42);
-            _cellTextHoverColor = MediaColor.FromRgb(24, 24, 27);
+            _cellTextIdleColor = MediaColor.FromArgb(220, 30, 41, 59);
+            _cellTextHoverColor = MediaColor.FromRgb(15, 23, 42);
         }
     }
 

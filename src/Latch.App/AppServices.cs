@@ -32,11 +32,13 @@ public sealed class AppServices : IDisposable
     public WindowReconcileService Reconcile { get; }
     public TrayService? Tray { get; private set; }
     public HotkeyService? Hotkeys { get; private set; }
+    public MonitorLivePreviewService LivePreview { get; }
 
     public AppServices()
     {
         AppIcons = new AppIconCache(Theme);
         Updates = new LatchUpdateService(Config);
+        LivePreview = new MonitorLivePreviewService(Monitors);
         Config.ApplyTo(Layouts, Recipes, Workspaces);
         Config.SyncWindowsSnapLayoutsPolicy();
         // Prefer each monitor's pinned Default over any stale Auto / last-active layout.
@@ -50,6 +52,7 @@ public sealed class AppServices : IDisposable
         Snapper.SpatialMemory = SpatialMemory;
         Borderless = new BorderlessForceService(Layouts, Monitors, SnapAnimator, Snapper);
         Controller = new LayoutController(Layouts, Monitors, Highlight, Config, Recipes, Theme, Workspaces);
+        LivePreview.AttachSources(Layouts, () => Snapper.GetOpenSnappableWindows());
         RecipeEngine = new RecipeEngine(Recipes, Layouts, Monitors, Highlight, Snapper, Borderless, Config);
         DragSnap = new DragSnapService(Layouts, Monitors, Highlight, Snapper, Borderless, Config, SpatialMemory);
         RecipeEngine.AttachDragSnap(DragSnap);
@@ -141,6 +144,8 @@ public sealed class AppServices : IDisposable
         WinEvents.Lifecycle += RecipeEngine.Handle;
         WinEvents.Lifecycle += DragSnap.Handle;
         WinEvents.Lifecycle += CaptionSnapFlyout.Handle;
+        DragSnap.DragActiveChanged += active =>
+            mainWindow.Dispatcher.BeginInvoke(() => mainWindow.SetLivePreviewPausedForDrag(active));
         WinEvents.Lifecycle += evt =>
         {
             if (evt.Kind is WindowLifecycleKind.Shown
@@ -178,5 +183,6 @@ public sealed class AppServices : IDisposable
         Highlight.Dispose();
         Telemetry.Dispose();
         Theme.Dispose();
+        LivePreview.Dispose();
     }
 }

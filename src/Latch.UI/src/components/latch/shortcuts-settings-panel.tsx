@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { RotateCcwIcon, XIcon } from "lucide-react"
+import {
+  ChevronDownIcon,
+  RotateCcwIcon,
+  SlidersHorizontalIcon,
+  XIcon,
+} from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
@@ -18,11 +23,14 @@ interface ShortcutsSettingsPanelProps {
   winArrowSnap?: boolean
   dragSnapEnabled?: boolean
   dragSnapModifiers?: number
+  activeZoneCount?: number
+  onOpenPreferences?: () => void
 }
 
 interface StaticShortcutItem {
   keys: string[]
   label: string
+  configurableInPrefs?: boolean
 }
 
 const GROUP_TITLES: Record<ShortcutBindingDto["group"], string> = {
@@ -41,6 +49,7 @@ function staticSnapItems(
       keys: dragSnapKeycaps(true, dragSnapModifiers),
       label:
         "Snap on release; span adjacent zones near a shared seam; wheel or 1–9 switch presets",
+      configurableInPrefs: true,
     })
     if (dragSnapModifiers !== 0) {
       items.push({
@@ -53,6 +62,7 @@ function staticSnapItems(
   items.push({
     keys: ["Win", "↑", "↓", "←", "→"],
     label: "Move focused window across Latch zones",
+    configurableInPrefs: true,
   })
   return items
 }
@@ -334,8 +344,8 @@ function EditableShortcutRow({
               : `Change shortcut for ${binding.label}`
           }
           className={cn(
-            "inline-flex h-8 min-w-[7.5rem] items-center justify-center rounded-md border border-transparent px-1.5 transition-colors",
-            "hover:border-border hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+            "inline-flex h-8 min-w-[7.5rem] items-center justify-center rounded-md border border-border/70 bg-muted/20 px-2 transition-colors",
+            "hover:border-primary/45 hover:bg-muted/45 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
             isRecording && "border-primary bg-primary/[0.06] ring-2 ring-primary/40",
             binding.unavailable &&
               !isRecording &&
@@ -392,12 +402,30 @@ function EditableShortcutRow({
   )
 }
 
-function StaticShortcutRow({ item }: { item: StaticShortcutItem }) {
+function StaticShortcutRow({
+  item,
+  onOpenPreferences,
+}: {
+  item: StaticShortcutItem
+  onOpenPreferences?: () => void
+}) {
   return (
     <div className="flex items-center justify-between gap-3 px-3 py-2">
-      <span className="min-w-0 text-[13px] leading-snug text-foreground">
-        {item.label}
-      </span>
+      <div className="min-w-0 space-y-0.5">
+        <span className="block text-[13px] leading-snug text-foreground">
+          {item.label}
+        </span>
+        {item.configurableInPrefs && onOpenPreferences ? (
+          <button
+            type="button"
+            onClick={onOpenPreferences}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
+          >
+            <SlidersHorizontalIcon className="size-2.5" />
+            <span>Configure in Preferences</span>
+          </button>
+        ) : null}
+      </div>
       <ShortcutKeys keys={item.keys} />
     </div>
   )
@@ -409,8 +437,11 @@ export function ShortcutsSettingsPanel({
   winArrowSnap,
   dragSnapEnabled = true,
   dragSnapModifiers = DRAG_SNAP_MOD_SHIFT,
+  activeZoneCount = 4,
+  onOpenPreferences,
 }: ShortcutsSettingsPanelProps) {
   const [loadNoteDismissed, setLoadNoteDismissed] = useState(false)
+  const [showAllZones, setShowAllZones] = useState(false)
   const [recordingId, setRecordingId] = useState<string | null>(null)
   const [heldModifiers, setHeldModifiers] = useState<string[]>([])
   const [captureHint, setCaptureHint] = useState<string | null>(null)
@@ -437,6 +468,21 @@ export function ShortcutsSettingsPanel({
     () => bindingsByGroup.snap.filter(isZoneBinding),
     [bindingsByGroup.snap]
   )
+
+  const primaryZoneCutoff = Math.max(4, activeZoneCount)
+  const extraZonesHaveActivity = useMemo(
+    () =>
+      zoneBindings.slice(primaryZoneCutoff).some(
+        (b) => b.isCustom || b.unavailable || recordingId === b.id
+      ),
+    [primaryZoneCutoff, recordingId, zoneBindings]
+  )
+  const canCollapseExtraZones =
+    zoneBindings.length > primaryZoneCutoff && !extraZonesHaveActivity
+  const visibleZoneBindings =
+    canCollapseExtraZones && !showAllZones
+      ? zoneBindings.slice(0, primaryZoneCutoff)
+      : zoneBindings
 
   const cancelCapture = useCallback(() => {
     setRecordingId(null)
@@ -602,7 +648,11 @@ export function ShortcutsSettingsPanel({
           </div>
           <div className="divide-y divide-border/60">
             {snapStaticItems.map((item) => (
-              <StaticShortcutRow key={item.label} item={item} />
+              <StaticShortcutRow
+                key={item.label}
+                item={item}
+                onOpenPreferences={onOpenPreferences}
+              />
             ))}
             {snapGeneralBindings.map((binding) => (
               <EditableShortcutRow
@@ -672,13 +722,32 @@ export function ShortcutsSettingsPanel({
 
         {zoneBindings.length > 0 ? (
           <section className="overflow-hidden rounded-lg border bg-card md:col-span-2">
-            <div className="border-b bg-muted/25 px-3 py-1.5">
+            <div className="flex items-center justify-between gap-2 border-b bg-muted/25 px-3 py-1.5">
               <h3 className="text-xs font-medium text-muted-foreground">
                 Send to zone
               </h3>
+              {canCollapseExtraZones ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllZones((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  <span>
+                    {showAllZones
+                      ? `Hide Zones ${primaryZoneCutoff + 1}–${zoneBindings.length}`
+                      : `Show Zones ${primaryZoneCutoff + 1}–${zoneBindings.length}`}
+                  </span>
+                  <ChevronDownIcon
+                    className={cn(
+                      "size-3 transition-transform duration-150",
+                      showAllZones && "rotate-180"
+                    )}
+                  />
+                </button>
+              ) : null}
             </div>
             <div className="grid grid-cols-1 gap-px bg-border/60 sm:grid-cols-2 lg:grid-cols-3">
-              {zoneBindings.map((binding) => (
+              {visibleZoneBindings.map((binding) => (
                 <div key={binding.id} className="bg-card">
                   <EditableShortcutRow
                     binding={binding}

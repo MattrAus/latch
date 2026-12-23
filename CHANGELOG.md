@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-23
+
+### Added
+- **Workspace live preview** — The monitor stage can show a live desktop thumbnail while Latch is focused, with the Latch window drawn as chrome and a static stage so the preview does not recurse.
+- **Workspace app-card drag** — Grab a zone app card to move that window into another zone. A floating icon and name badge follows the pointer while dragging.
+
+### Changed
+- **Header and navigation** — One 40px title bar with segmented section tabs, Ctrl+, for Preferences, and Stop Forcing / About / caption buttons on the same row.
+- **Workspace stage** — Zone app rows can be moved between zones, and the Zone popover can force borderless or create a launch rule.
+- **Preset gallery** — Import and export live in an overflow menu, with layout filters when many presets exist.
+- **Preferences** — Two-pane categorized dialog for snapping, zone behavior, and system settings.
+- **Rules and Shortcuts** — Layout sits above the zone diagram, running apps can be suggested as rules, and unused zone shortcuts stay collapsed.
+- **Zone labels** — Overlay and editor labels use the Win11 glass plaque style, including compact layouts.
+- **Live preview cost** — Preview stops when Latch is unfocused, focused capture is capped at 10 fps, idle frames skip recomposite, and Shift+drag highlights stay current by caching occupancy for the drag.
+
+### Fixed
+- **Dark-mode menus** — Dialogs, menus, and tooltips no longer flash or blur the backdrop.
+- **Private update feed** — A 404 from the still-private GitHub Releases feed is treated as expected until the public release.
+
+### Notes
+- Installers remain **unsigned**.
+- The GitHub repository is still private, so installed copies will not see this update until the repo is public.
+
 ## [0.1.3] - 2026-11-27
 
 ### Fixed

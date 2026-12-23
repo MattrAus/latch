@@ -95,6 +95,7 @@ public sealed class CaptionSnapFlyoutService : IDisposable
                 Dismiss();
             }
 
+            SetTimerInterval(TimeSpan.FromMilliseconds(1000));
             return;
         }
 
@@ -146,7 +147,7 @@ public sealed class CaptionSnapFlyoutService : IDisposable
     {
         var under = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
         var root = WindowPlacement.GetRoot(under);
-        if (!WindowSnapper.IsSnappable(root) || !IsPointerOverMaximize(root, x, y))
+        if (!WindowSnapper.IsSnappable(root) || !IsNearCaptionButtons(root, x, y) || !IsPointerOverMaximize(root, x, y))
         {
             ResetHoverTracking();
             return;
@@ -256,6 +257,23 @@ public sealed class CaptionSnapFlyoutService : IDisposable
         {
             StatusChanged?.Invoke("Could not snap that window into the selected zone.");
         }
+    }
+
+    private static bool IsNearCaptionButtons(IntPtr root, int x, int y)
+    {
+        if (!NativeMethods.GetWindowRect(root, out var rect))
+        {
+            return false;
+        }
+
+        var dpi = NativeMethods.GetDpiForWindow(root);
+        var scale = dpi > 0 ? dpi / 96.0 : 1.0;
+        var bandHeight = Math.Max(40, (int)Math.Round(48 * scale));
+        var bandWidth = Math.Max(140, (int)Math.Round(180 * scale));
+        return y >= rect.Top
+               && y < rect.Top + bandHeight
+               && x >= rect.Right - bandWidth
+               && x < rect.Right;
     }
 
     private static bool IsPointerOverMaximize(IntPtr root, int x, int y)
