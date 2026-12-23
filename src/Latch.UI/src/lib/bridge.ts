@@ -331,7 +331,7 @@ export type HostEvent =
     }
   | {
       type: "monitorPreview"
-      frames: Array<{ monitorKey: string; dataUrl: string }>
+      frames: Array<{ monitorKey: string; url: string }>
     }
   | {
       type: "monitorPreviewCleared"

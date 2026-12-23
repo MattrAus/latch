@@ -258,10 +258,10 @@ export function App() {
             for (const frame of evt.frames) {
               if (
                 frame.monitorKey &&
-                frame.dataUrl &&
-                next[frame.monitorKey] !== frame.dataUrl
+                frame.url &&
+                next[frame.monitorKey] !== frame.url
               ) {
-                next[frame.monitorKey] = frame.dataUrl
+                next[frame.monitorKey] = frame.url
                 changed = true
               }
             }

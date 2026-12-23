@@ -113,7 +113,7 @@ public sealed class WebUiBridge
             frames = frames.Select(f => new
             {
                 monitorKey = f.MonitorKey,
-                dataUrl = f.DataUrl,
+                url = f.Url,
             }).ToList(),
         }, JsonOptions);
         _postJsonToWeb(json);

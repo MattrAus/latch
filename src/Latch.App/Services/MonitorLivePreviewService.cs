@@ -25,6 +25,11 @@ public sealed class MonitorLivePreviewService : IDisposable
     private readonly Dictionary<string, Bitmap> _thumbs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Bitmap> _desktopThumbs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _lastHashes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PreviewJpeg> _jpegs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, NativeMethods.Rect> _lastLatchRects = new(StringComparer.OrdinalIgnoreCase);
+    private int _bezelSignature;
+    private int _lastComposedBezelSignature;
+    private int _jpegSequence;
     private RectangleF _stageClientBounds;
     private IReadOnlyList<PreviewBezelBounds> _bezelClientBounds = [];
     private LayoutSession? _layouts;
@@ -58,6 +63,7 @@ public sealed class MonitorLivePreviewService : IDisposable
         lock (_gate)
         {
             _bezelClientBounds = bezels;
+            _bezelSignature = HashBezelBounds(bezels);
             _lastHashes.Clear();
         }
     }
@@ -124,6 +130,8 @@ public sealed class MonitorLivePreviewService : IDisposable
             _thumbs.Clear();
             _desktopThumbs.Clear();
             _lastHashes.Clear();
+            _jpegs.Clear();
+            _lastLatchRects.Clear();
             _jpegParams.Dispose();
             _jpegStream.Dispose();
             _dxgi.Dispose();
@@ -164,6 +172,23 @@ public sealed class MonitorLivePreviewService : IDisposable
                     return null;
                 }
 
+                var latchRect = default(NativeMethods.Rect);
+                var hasLatchRect = latchHwnd != IntPtr.Zero
+                    && NativeMethods.GetWindowRect(latchHwnd, out latchRect);
+                if (_dxgi.LastAcquireWasIdle
+                    && _lastHashes.ContainsKey(monitorKey)
+                    && _jpegs.ContainsKey(monitorKey)
+                    && _lastComposedBezelSignature == _bezelSignature
+                    && (!hasLatchRect
+                        || (_lastLatchRects.TryGetValue(monitorKey, out var previousRect)
+                            && previousRect.Left == latchRect.Left
+                            && previousRect.Top == latchRect.Top
+                            && previousRect.Right == latchRect.Right
+                            && previousRect.Bottom == latchRect.Bottom)))
+                {
+                    return null;
+                }
+
                 var thumb = GetOrCreateThumb(monitorKey, thumbW, thumbH);
                 using (var g = Graphics.FromImage(thumb))
                 {
@@ -176,13 +201,19 @@ public sealed class MonitorLivePreviewService : IDisposable
                 DrawLatchWindowSides(thumb, workArea, latchHwnd, scale);
 
                 var hash = HashThumb(thumb);
+                if (hasLatchRect)
+                {
+                    _lastLatchRects[monitorKey] = latchRect;
+                }
+
+                _lastComposedBezelSignature = _bezelSignature;
                 if (_lastHashes.TryGetValue(monitorKey, out var previous) && previous == hash)
                 {
                     return null;
                 }
 
                 _lastHashes[monitorKey] = hash;
-                return EncodeJpegDataUrl(thumb);
+                return StoreJpegFrame(monitorKey, thumb);
             }
         }
         catch
@@ -477,7 +508,22 @@ public sealed class MonitorLivePreviewService : IDisposable
         }
     }
 
-    private string EncodeJpegDataUrl(Bitmap thumb)
+    public bool TryGetJpeg(string monitorKey, out byte[] bytes)
+    {
+        lock (_gate)
+        {
+            if (_jpegs.TryGetValue(monitorKey, out var jpeg))
+            {
+                bytes = jpeg.Bytes;
+                return true;
+            }
+        }
+
+        bytes = [];
+        return false;
+    }
+
+    private string StoreJpegFrame(string monitorKey, Bitmap thumb)
     {
         _jpegStream.SetLength(0);
         if (_jpegCodec is null)
@@ -489,10 +535,31 @@ public sealed class MonitorLivePreviewService : IDisposable
             thumb.Save(_jpegStream, _jpegCodec, _jpegParams);
         }
 
-        return "data:image/jpeg;base64," + Convert.ToBase64String(
-            _jpegStream.GetBuffer(),
-            0,
-            (int)_jpegStream.Length);
+        var bytes = _jpegStream.ToArray();
+        var sequence = ++_jpegSequence;
+        _jpegs[monitorKey] = new PreviewJpeg(bytes, sequence);
+        return "https://appassets.latch.local/preview/"
+            + Uri.EscapeDataString(monitorKey)
+            + ".jpg?v="
+            + sequence.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static int HashBezelBounds(IReadOnlyList<PreviewBezelBounds> bezels)
+    {
+        unchecked
+        {
+            var hash = 17;
+            foreach (var bezel in bezels)
+            {
+                hash = (hash * 31) + StringComparer.OrdinalIgnoreCase.GetHashCode(bezel.MonitorKey);
+                hash = (hash * 31) + bezel.Left.GetHashCode();
+                hash = (hash * 31) + bezel.Top.GetHashCode();
+                hash = (hash * 31) + bezel.Width.GetHashCode();
+                hash = (hash * 31) + bezel.Height.GetHashCode();
+            }
+
+            return hash;
+        }
     }
 
     [DllImport("user32.dll")]
@@ -520,7 +587,9 @@ public sealed class MonitorLivePreviewService : IDisposable
         int rop);
 }
 
-public sealed record MonitorLivePreviewFrame(string MonitorKey, string DataUrl);
+public sealed record MonitorLivePreviewFrame(string MonitorKey, string Url);
+
+internal sealed record PreviewJpeg(byte[] Bytes, int Sequence);
 
 public sealed record PreviewBezelBounds(
     string MonitorKey,
