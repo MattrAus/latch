@@ -327,6 +327,68 @@ function DragSnapTriSelect({
   )
 }
 
+const ZONE_GAP_MIN = 1
+const ZONE_GAP_MAX = 48
+const ZONE_GAP_DEFAULT = 6
+
+function ZoneGapControl({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (zoneGapPx: number) => void
+}) {
+  const clamped = Math.min(ZONE_GAP_MAX, Math.max(0, Math.round(value)))
+  const none = clamped === 0
+  const [customGap, setCustomGap] = useState(
+    clamped > 0 ? clamped : ZONE_GAP_DEFAULT
+  )
+  const sliderValue = none ? customGap : clamped
+
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-pressed={none}
+        className={cn(
+          "h-7 px-2.5 text-xs",
+          none && "border-primary/40 bg-primary/12 text-primary"
+        )}
+        onClick={() => {
+          if (clamped > 0) {
+            setCustomGap(clamped)
+          }
+          onChange(0)
+        }}
+      >
+        None
+      </Button>
+      <input
+        type="range"
+        min={ZONE_GAP_MIN}
+        max={ZONE_GAP_MAX}
+        step={1}
+        value={sliderValue}
+        aria-label="Zone gap in pixels"
+        className={cn(
+          "h-1.5 w-28 cursor-pointer accent-primary",
+          none && "opacity-45"
+        )}
+        onChange={(event) => {
+          const next = Number(event.target.value)
+          setCustomGap(next)
+          onChange(next)
+        }}
+      />
+      <span className="w-10 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+        {none ? "0 px" : `${clamped} px`}
+      </span>
+    </div>
+  )
+}
+
 interface PreferencesDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -568,30 +630,13 @@ export function PreferencesDialog({
                 <FieldContent>
                   <FieldLabel>Zone gap</FieldLabel>
                   <FieldDescription>
-                    Spacing between snapped zone edges
+                    Space between snapped zones
                   </FieldDescription>
                 </FieldContent>
-                <ToggleGroup
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                  value={[String(general.zoneGapPx)]}
-                  onValueChange={(vals) => {
-                    if (vals[0] !== undefined) {
-                      onUpdateGeneral({ zoneGapPx: Number(vals[0]) })
-                    }
-                  }}
-                >
-                  <ToggleGroupItem value="0" className="px-2.5 text-xs">
-                    0px
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="6" className="px-2.5 text-xs">
-                    6px
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="12" className="px-2.5 text-xs">
-                    12px
-                  </ToggleGroupItem>
-                </ToggleGroup>
+                <ZoneGapControl
+                  value={general.zoneGapPx}
+                  onChange={(zoneGapPx) => onUpdateGeneral({ zoneGapPx })}
+                />
               </Field>
 
               <Field orientation="horizontal">
