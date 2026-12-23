@@ -17,6 +17,15 @@ public class SecurityPolicyTests
     }
 
     [Fact]
+    public void TelemetryEndpoint_SendsIngestTokenOnlyToHttpsDefaultEndpoint()
+    {
+        Assert.True(TelemetryEndpointPolicy.ShouldSendIngestToken(DefaultUrl, DefaultUrl));
+        Assert.False(TelemetryEndpointPolicy.ShouldSendIngestToken("http://127.0.0.1:8787/v1/event", DefaultUrl));
+        Assert.False(TelemetryEndpointPolicy.ShouldSendIngestToken("http://localhost:8787/v1/event", DefaultUrl));
+        Assert.False(TelemetryEndpointPolicy.ShouldSendIngestToken("http://latch-telemetry.mtr.gg/v1/event", "http://latch-telemetry.mtr.gg/v1/event"));
+    }
+
+    [Fact]
     public void PrivilegedDigest_ChangesWhenARuleChanges()
     {
         var config = new LatchConfig

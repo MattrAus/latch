@@ -330,6 +330,7 @@ function DragSnapTriSelect({
 const ZONE_GAP_MIN = 1
 const ZONE_GAP_MAX = 48
 const ZONE_GAP_DEFAULT = 6
+const ZONE_GAP_KEYBOARD_DEBOUNCE_MS = 120
 
 function ZoneGapControl({
   value,
@@ -339,11 +340,42 @@ function ZoneGapControl({
   onChange: (zoneGapPx: number) => void
 }) {
   const clamped = Math.min(ZONE_GAP_MAX, Math.max(0, Math.round(value)))
-  const none = clamped === 0
   const [customGap, setCustomGap] = useState(
     clamped > 0 ? clamped : ZONE_GAP_DEFAULT
   )
-  const sliderValue = none ? customGap : clamped
+  const [optimistic, setOptimistic] = useState<{
+    propSnapshot: number
+    value: number
+  } | null>(null)
+  const pointerActiveRef = useRef(false)
+  const uncommittedRef = useRef<number | null>(null)
+  const onChangeRef = useRef(onChange)
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
+
+  const flushPending = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+    if (uncommittedRef.current !== null) {
+      const pending = uncommittedRef.current
+      uncommittedRef.current = null
+      onChangeRef.current(pending)
+    }
+  }, [])
+
+  useEffect(() => () => flushPending(), [flushPending])
+
+  const effectiveGap =
+    optimistic !== null && optimistic.propSnapshot === clamped
+      ? optimistic.value
+      : clamped
+  const none = effectiveGap === 0
+  const sliderValue = none ? customGap : effectiveGap
 
   return (
     <div className="flex shrink-0 items-center gap-2">
@@ -357,9 +389,16 @@ function ZoneGapControl({
           none && "border-primary/40 bg-primary/12 text-primary"
         )}
         onClick={() => {
-          if (clamped > 0) {
-            setCustomGap(clamped)
+          pointerActiveRef.current = false
+          if (debounceTimerRef.current !== null) {
+            clearTimeout(debounceTimerRef.current)
+            debounceTimerRef.current = null
           }
+          uncommittedRef.current = null
+          if (effectiveGap > 0) {
+            setCustomGap(effectiveGap)
+          }
+          setOptimistic({ propSnapshot: clamped, value: 0 })
           onChange(0)
         }}
       >
@@ -376,10 +415,39 @@ function ZoneGapControl({
           "h-1.5 w-28 cursor-pointer accent-primary",
           none && "opacity-45"
         )}
+        onPointerDown={() => {
+          pointerActiveRef.current = true
+        }}
+        onPointerUp={() => {
+          pointerActiveRef.current = false
+          flushPending()
+        }}
+        onPointerCancel={() => {
+          pointerActiveRef.current = false
+          flushPending()
+        }}
+        onBlur={() => {
+          pointerActiveRef.current = false
+          flushPending()
+        }}
         onChange={(event) => {
           const next = Number(event.target.value)
           setCustomGap(next)
-          onChange(next)
+          setOptimistic({ propSnapshot: clamped, value: next })
+          uncommittedRef.current = next
+          if (!pointerActiveRef.current) {
+            if (debounceTimerRef.current !== null) {
+              clearTimeout(debounceTimerRef.current)
+            }
+            debounceTimerRef.current = setTimeout(() => {
+              debounceTimerRef.current = null
+              if (uncommittedRef.current !== null) {
+                const pending = uncommittedRef.current
+                uncommittedRef.current = null
+                onChangeRef.current(pending)
+              }
+            }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
+          }
         }}
       />
       <span
@@ -390,7 +458,7 @@ function ZoneGapControl({
             : "border-primary/40 bg-primary/15 text-primary"
         )}
       >
-        {none ? "0 px" : `${clamped} px`}
+        {none ? "0 px" : `${effectiveGap} px`}
       </span>
     </div>
   )

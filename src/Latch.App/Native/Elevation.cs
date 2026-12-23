@@ -5,7 +5,11 @@ namespace Latch.App.Native;
 
 public static class Elevation
 {
-    public static bool IsCurrentProcessElevated()
+    private static readonly bool CurrentProcessElevated = ComputeCurrentProcessElevated();
+
+    public static bool IsCurrentProcessElevated() => CurrentProcessElevated;
+
+    private static bool ComputeCurrentProcessElevated()
     {
         using var identity = WindowsIdentity.GetCurrent();
         var principal = new WindowsPrincipal(identity);
