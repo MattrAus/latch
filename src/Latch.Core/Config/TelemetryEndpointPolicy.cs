@@ -41,4 +41,18 @@ public static class TelemetryEndpointPolicy
         return string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
                || string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase);
     }
+
+    public static bool ShouldSendIngestToken(string endpoint, string defaultEndpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint)
+            || string.IsNullOrWhiteSpace(defaultEndpoint)
+            || !Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var uri)
+            || !Uri.TryCreate(defaultEndpoint.Trim(), UriKind.Absolute, out var builtin))
+        {
+            return false;
+        }
+
+        return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+               && Uri.Compare(uri, builtin, UriComponents.AbsoluteUri, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+    }
 }

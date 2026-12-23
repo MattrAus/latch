@@ -67,7 +67,7 @@ function parsePreviewPayload(
     const s = parsed.settings
     return {
       event: parsed.event ?? "install",
-      installId: parsed.installId ?? "00000000-0000-4000-8000-anonymous000",
+      installId: parsed.installId ?? "00000000-0000-4000-8000-000000000000",
       appVersion: parsed.appVersion ?? appVersion,
       osBuild: parsed.osBuild ?? 26100,
       arch: parsed.arch ?? "X64",
@@ -93,7 +93,7 @@ function parsePreviewPayload(
   } catch {
     return {
       event: "install",
-      installId: "00000000-0000-4000-8000-anonymous000",
+      installId: "00000000-0000-4000-8000-000000000000",
       appVersion,
       osBuild: 26100,
       arch: "X64",

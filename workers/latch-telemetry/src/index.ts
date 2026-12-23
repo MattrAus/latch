@@ -236,29 +236,49 @@ const MAX_TRACKED_CLIENTS = 4096
 const MAX_REQUESTS_PER_MINUTE = 6
 const MAX_DISTINCT_INSTALLS_PER_HOUR = 3
 const clientBuckets = new Map<string, ClientWindowEntry>()
-let isolateRatePepper: string | null = null
+let isolateFallbackSeed: Uint8Array | null = null
+let cachedHmacKeySource: string | null = null
+let cachedHmacKeyPromise: Promise<CryptoKey> | null = null
 
-function rateLimitPepper(env: AppEnv): string {
-  if (env.STATS_BEARER_TOKEN) {
-    return env.STATS_BEARER_TOKEN
+function resolveRateLimitSecretMaterial(env: AppEnv): string {
+  const configured = env.INGEST_TOKEN || env.STATS_BEARER_TOKEN
+  if (configured) {
+    return `latch-telemetry-ratelimit-v1:${configured}`
   }
-  if (!isolateRatePepper) {
-    const bytes = new Uint8Array(32)
-    crypto.getRandomValues(bytes)
-    isolateRatePepper = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")
+  if (!isolateFallbackSeed) {
+    isolateFallbackSeed = new Uint8Array(32)
+    crypto.getRandomValues(isolateFallbackSeed)
   }
-  return isolateRatePepper
+  return `latch-telemetry-ratelimit-v1:${[...isolateFallbackSeed]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")}`
+}
+
+function getRateLimitHmacKey(env: AppEnv): Promise<CryptoKey> {
+  const material = resolveRateLimitSecretMaterial(env)
+  if (!cachedHmacKeyPromise || cachedHmacKeySource !== material) {
+    cachedHmacKeySource = material
+    cachedHmacKeyPromise = crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(material),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    )
+  }
+  return cachedHmacKeyPromise
 }
 
 async function deriveEphemeralClientHash(request: Request, env: AppEnv): Promise<string> {
   const ip = request.headers.get("cf-connecting-ip") ?? "local"
   const utcDay = new Date().toISOString().slice(0, 10)
-  const pepper = rateLimitPepper(env)
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${utcDay}:${pepper}:${ip}`)
+  const key = await getRateLimitHmacKey(env)
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(`${utcDay}:${ip}`)
   )
-  const bytes = new Uint8Array(digest, 0, 16)
+  const bytes = new Uint8Array(mac, 0, 16)
   let hex = ""
   for (const b of bytes) {
     hex += b.toString(16).padStart(2, "0")

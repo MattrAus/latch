@@ -28,8 +28,14 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { JsonHighlight } from "@/components/latch/json-highlight"
 import {
   DRAG_SNAP_MOD_ALT,
   DRAG_SNAP_MOD_CONTROL,
@@ -321,6 +327,143 @@ function DragSnapTriSelect({
   )
 }
 
+const ZONE_GAP_MIN = 1
+const ZONE_GAP_MAX = 48
+const ZONE_GAP_DEFAULT = 6
+const ZONE_GAP_KEYBOARD_DEBOUNCE_MS = 120
+
+function ZoneGapControl({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (zoneGapPx: number) => void
+}) {
+  const clamped = Math.min(ZONE_GAP_MAX, Math.max(0, Math.round(value)))
+  const [customGap, setCustomGap] = useState(
+    clamped > 0 ? clamped : ZONE_GAP_DEFAULT
+  )
+  const [optimistic, setOptimistic] = useState<{
+    propSnapshot: number
+    value: number
+  } | null>(null)
+  const pointerActiveRef = useRef(false)
+  const uncommittedRef = useRef<number | null>(null)
+  const onChangeRef = useRef(onChange)
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
+
+  const flushPending = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+    if (uncommittedRef.current !== null) {
+      const pending = uncommittedRef.current
+      uncommittedRef.current = null
+      onChangeRef.current(pending)
+    }
+  }, [])
+
+  useEffect(() => () => flushPending(), [flushPending])
+
+  const effectiveGap =
+    optimistic !== null && optimistic.propSnapshot === clamped
+      ? optimistic.value
+      : clamped
+  const none = effectiveGap === 0
+  const sliderValue = none ? customGap : effectiveGap
+
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-pressed={none}
+        className={cn(
+          "h-7 px-2.5 text-xs",
+          none && "border-primary/40 bg-primary/12 text-primary"
+        )}
+        onClick={() => {
+          pointerActiveRef.current = false
+          if (debounceTimerRef.current !== null) {
+            clearTimeout(debounceTimerRef.current)
+            debounceTimerRef.current = null
+          }
+          uncommittedRef.current = null
+          if (effectiveGap > 0) {
+            setCustomGap(effectiveGap)
+          }
+          setOptimistic({ propSnapshot: clamped, value: 0 })
+          onChange(0)
+        }}
+      >
+        None
+      </Button>
+      <input
+        type="range"
+        min={ZONE_GAP_MIN}
+        max={ZONE_GAP_MAX}
+        step={1}
+        value={sliderValue}
+        aria-label="Zone gap in pixels"
+        className={cn(
+          "h-1.5 w-28 cursor-pointer accent-primary",
+          none && "opacity-45"
+        )}
+        onPointerDown={() => {
+          pointerActiveRef.current = true
+        }}
+        onPointerUp={() => {
+          pointerActiveRef.current = false
+          flushPending()
+        }}
+        onPointerCancel={() => {
+          pointerActiveRef.current = false
+          flushPending()
+        }}
+        onBlur={() => {
+          pointerActiveRef.current = false
+          flushPending()
+        }}
+        onChange={(event) => {
+          const next = Number(event.target.value)
+          setCustomGap(next)
+          setOptimistic({ propSnapshot: clamped, value: next })
+          uncommittedRef.current = next
+          if (!pointerActiveRef.current) {
+            if (debounceTimerRef.current !== null) {
+              clearTimeout(debounceTimerRef.current)
+            }
+            debounceTimerRef.current = setTimeout(() => {
+              debounceTimerRef.current = null
+              if (uncommittedRef.current !== null) {
+                const pending = uncommittedRef.current
+                uncommittedRef.current = null
+                onChangeRef.current(pending)
+              }
+            }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
+          }
+        }}
+      />
+      <span
+        className={cn(
+          "inline-flex h-7 min-w-14 items-center justify-center rounded-[4px] border px-2 font-mono text-xs font-semibold tabular-nums",
+          none
+            ? "border-border/70 bg-muted/40 text-muted-foreground"
+            : "border-primary/40 bg-primary/15 text-primary"
+        )}
+      >
+        {none ? "0 px" : `${effectiveGap} px`}
+      </span>
+    </div>
+  )
+}
+
 interface PreferencesDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -436,7 +579,7 @@ export function PreferencesDialog({
                       Drag to snap
                     </FieldLabel>
                     <FieldDescription>
-                      Off, always on drag, or a modifier chord + Drag
+                      Off, always while dragging, or with a modifier
                     </FieldDescription>
                   </FieldContent>
                   <DragSnapTriSelect
@@ -534,7 +677,7 @@ export function PreferencesDialog({
                         </span>
                         <Kbd>Arrows</Kbd>
                       </KbdGroup>
-                      <span>zone move</span>
+                      <span>Move between zones</span>
                     </FieldLabel>
                     <FieldDescription>
                       Move the focused window across Latch zones
@@ -562,30 +705,13 @@ export function PreferencesDialog({
                 <FieldContent>
                   <FieldLabel>Zone gap</FieldLabel>
                   <FieldDescription>
-                    Spacing between snapped zone edges
+                    Space between snapped zones
                   </FieldDescription>
                 </FieldContent>
-                <ToggleGroup
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                  value={[String(general.zoneGapPx)]}
-                  onValueChange={(vals) => {
-                    if (vals[0] !== undefined) {
-                      onUpdateGeneral({ zoneGapPx: Number(vals[0]) })
-                    }
-                  }}
-                >
-                  <ToggleGroupItem value="0" className="px-2.5 text-xs">
-                    0px
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="6" className="px-2.5 text-xs">
-                    6px
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="12" className="px-2.5 text-xs">
-                    12px
-                  </ToggleGroupItem>
-                </ToggleGroup>
+                <ZoneGapControl
+                  value={general.zoneGapPx}
+                  onChange={(zoneGapPx) => onUpdateGeneral({ zoneGapPx })}
+                />
               </Field>
 
               <Field orientation="horizontal">
@@ -610,10 +736,10 @@ export function PreferencesDialog({
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="pref-pack-vacate">
-                    Fill an empty zone from next door
+                    Fill a vacated zone
                   </FieldLabel>
                   <FieldDescription>
-                    When a zone empties, slide a neighboring window in (one hop)
+                    Slide a neighboring window into the empty zone
                   </FieldDescription>
                 </FieldContent>
                 <Switch
@@ -632,30 +758,26 @@ export function PreferencesDialog({
                     Remember last zone
                   </FieldLabel>
                   <FieldDescription>
-                    Hint the last zone per app on drag — never auto-places
+                    Hint the last zone for each app while dragging. Latch never places a window on its own.
                   </FieldDescription>
-                </FieldContent>
-                <div className="flex shrink-0 items-center gap-2.5">
                   {onClearSpatialMemory ? (
-                    <Button
+                    <button
                       type="button"
-                      variant="outline"
-                      size="xs"
-                      className="h-6 px-2 text-[11px]"
+                      className="w-fit text-[11px] font-medium text-primary underline-offset-2 hover:underline"
                       onClick={onClearSpatialMemory}
                     >
-                      Clear memory
-                    </Button>
+                      Clear remembered zones
+                    </button>
                   ) : null}
-                  <Switch
-                    id="pref-spatial-memory"
-                    size="sm"
-                    checked={general.softSpatialMemory ?? true}
-                    onCheckedChange={(checked) =>
-                      onUpdateGeneral({ softSpatialMemory: checked })
-                    }
-                  />
-                </div>
+                </FieldContent>
+                <Switch
+                  id="pref-spatial-memory"
+                  size="sm"
+                  checked={general.softSpatialMemory ?? true}
+                  onCheckedChange={(checked) =>
+                    onUpdateGeneral({ softSpatialMemory: checked })
+                  }
+                />
               </Field>
             </FieldGroup>
           </section>
@@ -722,20 +844,57 @@ export function PreferencesDialog({
                       </FieldDescription>
                     </FieldContent>
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => setShowPayload((v) => !v)}
-                        className={cn(
-                          "h-6 gap-1 px-2 text-[11px]",
-                          showPayload &&
-                            "border-primary/40 bg-primary/12 text-primary"
-                        )}
-                      >
-                        <CodeXmlIcon className="size-3 text-primary" />
-                        {showPayload ? "Hide payload" : "Inspect payload"}
-                      </Button>
+                      <Popover open={showPayload} onOpenChange={setShowPayload}>
+                        <PopoverTrigger
+                          render={
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              className={cn(
+                                "h-6 gap-1 px-2 text-[11px]",
+                                showPayload &&
+                                  "border-primary/40 bg-primary/12 text-primary"
+                              )}
+                            />
+                          }
+                        >
+                          <CodeXmlIcon className="size-3 text-primary" />
+                          Inspect payload
+                        </PopoverTrigger>
+                        <PopoverContent
+                          align="end"
+                          side="bottom"
+                          sideOffset={8}
+                          className="w-[min(26rem,calc(100vw-2rem))] gap-2 p-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              Exact JSON sent when enabled
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={handleCopyPayload}
+                            >
+                              {copiedPayload ? (
+                                <CheckIcon
+                                  data-icon="inline-start"
+                                  className="text-primary"
+                                />
+                              ) : (
+                                <CopyIcon data-icon="inline-start" />
+                              )}
+                              {copiedPayload ? "Copied" : "Copy"}
+                            </Button>
+                          </div>
+                          <JsonHighlight
+                            json={telemetry.previewJson}
+                            className="max-h-56 min-w-0 rounded-md border bg-background/65 p-2"
+                          />
+                        </PopoverContent>
+                      </Popover>
                       <Switch
                         id="pref-telemetry"
                         size="sm"
@@ -746,35 +905,6 @@ export function PreferencesDialog({
                       />
                     </div>
                   </Field>
-
-                  {showPayload ? (
-                    <div className="space-y-1.5 rounded-md border bg-background/65 p-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          Exact JSON sent when enabled
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={handleCopyPayload}
-                        >
-                          {copiedPayload ? (
-                            <CheckIcon
-                              data-icon="inline-start"
-                              className="text-primary"
-                            />
-                          ) : (
-                            <CopyIcon data-icon="inline-start" />
-                          )}
-                          {copiedPayload ? "Copied" : "Copy"}
-                        </Button>
-                      </div>
-                      <pre className="max-h-32 overflow-auto font-mono text-[10.5px] leading-relaxed text-muted-foreground">
-                        {telemetry.previewJson}
-                      </pre>
-                    </div>
-                  ) : null}
                 </div>
               </FieldGroup>
             </section>
@@ -791,6 +921,7 @@ export function PreferencesDialog({
                   </FieldDescription>
                 </FieldContent>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-muted-foreground">Folders:</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -798,7 +929,7 @@ export function PreferencesDialog({
                     onClick={onOpenConfigFolder}
                   >
                     <FolderOpenIcon data-icon="inline-start" />
-                    Config folder
+                    Config
                   </Button>
                   <Button
                     type="button"
@@ -807,7 +938,7 @@ export function PreferencesDialog({
                     onClick={onOpenLogsFolder}
                   >
                     <FolderOpenIcon data-icon="inline-start" />
-                    Logs folder
+                    Logs
                   </Button>
                 </div>
               </Field>
@@ -839,7 +970,7 @@ export function PreferencesDialog({
           </div>
         </DialogHeader>
 
-        <div className="grid min-h-[340px] grid-cols-1 sm:grid-cols-[180px_1fr]">
+        <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr]">
           <nav
             aria-label="Preference categories"
             className="flex flex-row gap-1 border-b border-border/60 bg-muted/15 p-2 sm:flex-col sm:border-r sm:border-b-0 sm:p-2.5"

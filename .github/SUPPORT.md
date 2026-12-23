@@ -10,12 +10,12 @@ Current release: [**v0.1.4**](https://github.com/MattrAus/latch/releases/tag/v0.
 | --- | --- |
 | **A game or app ignores drag snap, Win+Arrow, or Force mode** | Set the game to **Borderless Windowed**. Exclusive fullscreen cannot be snapped. Elevated apps need Latch running elevated too. Open **Preferences → System & Privacy → Always run as Admin**. |
 | **Maximize snaps into a zone when you wanted the full monitor** | Hold **Alt** while clicking Maximize. That bypasses zone snap for that click. |
-| **Settings file was damaged** | Latch keeps `config.json.bak` and the damaged file (`config.json.corrupt-*`) in `%AppData%\Latch`. Open **About Latch → Open logs folder**, or **Preferences → System & Privacy → Logs folder**. |
+| **Settings file was damaged** | Latch keeps `config.json.bak` and the damaged file (`config.json.corrupt-*`) in `%AppData%\Latch`. Open **About Latch → Logs**, or **Preferences → System & Privacy → Folders: Logs**. |
 | **Windows SmartScreen says “Windows protected your PC”** | Builds are not Authenticode-signed yet. Download `Latch-win-Setup.exe` only from [official GitHub Releases](https://github.com/MattrAus/latch/releases), then click **More info → Run anyway**. |
 | **A global shortcut shows Unavailable** | Another app, or a second Latch tray instance, already owns that hotkey. Quit the extra instance, or rebind the shortcut on the **Shortcuts** tab. |
 | **In-app update says to install Latch with the Velopack setup exe** | Updates only work from an installed build under `%LocalAppData%\Latch`. Run `Latch-win-Setup.exe` instead of an unpackaged `Latch.exe`. |
 | **About Latch says updates are not public yet** | Expected while `MattrAus/latch` is private. Release builds never ask for a GitHub token. Public in-app updates start when the repository is public. |
-| **Reset or back up layouts and rules** | Open **Preferences → System & Privacy → Config folder** (`%AppData%\Latch\config.json`). Quit Latch from the tray before replacing `config.json`. Uninstall keeps that folder. For a full reset, delete it or run `Latch.exe --purge-user-data`. |
+| **Reset or back up layouts and rules** | Open **Preferences → System & Privacy → Folders: Config** (`%AppData%\Latch\config.json`). Quit Latch from the tray before replacing `config.json`. Uninstall keeps that folder. For a full reset, delete it or run `Latch.exe --purge-user-data`. |
 | **A monitor was plugged in, unplugged, or scaled** | Latch refreshes displays after the change. If a zone overlay looks wrong, wait a moment or flash the layout again. |
 
 More install and update detail: [`docs/INSTALL.md`](../docs/INSTALL.md)  

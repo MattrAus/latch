@@ -3,6 +3,7 @@ import {
   BugIcon,
   CheckCircle2Icon,
   DownloadIcon,
+  FolderOpenIcon,
   HeartIcon,
   LifeBuoyIcon,
   LightbulbIcon,
@@ -97,8 +98,11 @@ export function AboutDialog({
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2">
                 <DialogTitle className="text-base">Latch</DialogTitle>
-                <span className="font-mono text-xs text-muted-foreground">
-                  v{appVersion}
+                <span
+                  className="font-mono text-xs text-muted-foreground"
+                  title={appVersion}
+                >
+                  v{versionCore}
                 </span>
                 {isPreRelease ? (
                   <span className="rounded-[4px] border border-primary/30 bg-primary/12 px-1.5 py-px text-[10px] font-medium text-primary">
@@ -273,7 +277,7 @@ export function AboutDialog({
           <Separator />
 
           <section className="space-y-2.5">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="outline"
                 size="xs"
@@ -301,15 +305,16 @@ export function AboutDialog({
                 <LightbulbIcon data-icon="inline-start" />
                 Feature request
               </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-7 w-full"
+                onClick={onOpenLogsFolder}
+              >
+                <FolderOpenIcon data-icon="inline-start" />
+                Logs
+              </Button>
             </div>
-            <Button
-              variant="outline"
-              size="xs"
-              className="h-7 w-full"
-              onClick={onOpenLogsFolder}
-            >
-              Open logs folder
-            </Button>
 
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/25 bg-primary/[0.06] px-3 py-2">
               <div className="min-w-0 space-y-0.5">
