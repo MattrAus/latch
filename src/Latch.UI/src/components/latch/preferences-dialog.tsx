@@ -382,7 +382,14 @@ function ZoneGapControl({
           onChange(next)
         }}
       />
-      <span className="w-10 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+      <span
+        className={cn(
+          "inline-flex h-7 min-w-14 items-center justify-center rounded-[4px] border px-2 font-mono text-xs font-semibold tabular-nums",
+          none
+            ? "border-border/70 bg-muted/40 text-muted-foreground"
+            : "border-primary/40 bg-primary/15 text-primary"
+        )}
+      >
         {none ? "0 px" : `${clamped} px`}
       </span>
     </div>
