@@ -1,35 +1,36 @@
 # Latch Support
 
-Thanks for using **Latch**! Here is the fastest way to troubleshoot common setups, report bugs, or suggest improvements.
+Thanks for using **Latch**. This page covers the fastest fixes, then how to report a bug or request a feature.
 
----
+Current release: [**v0.1.4**](https://github.com/MattrAus/latch/releases/tag/v0.1.4)
 
-## Quick Troubleshooting
+## Quick troubleshooting
 
-| Issue | Fix |
+| Issue | What to do |
 | --- | --- |
-| **Game or app ignores Shift+Drag / Win+Arrow / Force mode** | Set the game to **Borderless Windowed**. Exclusive fullscreen cannot be snapped. Elevated apps (many games, launchers, Task Manager, admin terminals) require Latch to run elevated too. Open **Preferences → Always run as Admin** — Windows only asks for UAC once. |
-| **Settings file was damaged** | Latch keeps a backup (`config.json.bak`) and the damaged file (`config.json.corrupt-*`) in `%AppData%\Latch`. Open **Preferences → Open logs folder** if you need the recovery note. |
-| **Windows SmartScreen says "Windows protected your PC"** | Builds are not Authenticode-signed yet. Download `Latch-win-Setup.exe` only from [**official GitHub Releases**](https://github.com/MattrAus/latch/releases), then click **More info → Run anyway**. |
-| **Global shortcut shows "Unavailable"** | Another app (or a duplicate tray instance of Latch) already registered that hotkey. Quit any extra tray instance, or rebind/disable the shortcut in the **Shortcuts** tab. |
-| **In-app update says "Install Latch with the Velopack setup exe…"** | Delta updates require installing via `Latch-win-Setup.exe` (into `%LocalAppData%\Latch`), not running an unpackaged build. |
-| **Reset or back up your layouts & rules** | Open **Preferences → Open config folder** (`%AppData%\Latch\config.json`). Close Latch from the tray before replacing or deleting `config.json`. Uninstall removes the WebView2 cache and leaves `%AppData%\Latch` in place so a reinstall keeps your layouts. Auto-update never deletes `config.json`. For a full reset, delete that folder or run `Latch.exe --purge-user-data`. |
+| **A game or app ignores drag snap, Win+Arrow, or Force mode** | Set the game to **Borderless Windowed**. Exclusive fullscreen cannot be snapped. Elevated apps need Latch running elevated too. Open **Preferences → System & Privacy → Always run as Admin**. |
+| **Maximize snaps into a zone when you wanted the full monitor** | Hold **Alt** while clicking Maximize. That bypasses zone snap for that click. |
+| **Settings file was damaged** | Latch keeps `config.json.bak` and the damaged file (`config.json.corrupt-*`) in `%AppData%\Latch`. Open **About Latch → Open logs folder**, or **Preferences → System & Privacy → Logs folder**. |
+| **Windows SmartScreen says “Windows protected your PC”** | Builds are not Authenticode-signed yet. Download `Latch-win-Setup.exe` only from [official GitHub Releases](https://github.com/MattrAus/latch/releases), then click **More info → Run anyway**. |
+| **A global shortcut shows Unavailable** | Another app, or a second Latch tray instance, already owns that hotkey. Quit the extra instance, or rebind the shortcut on the **Shortcuts** tab. |
+| **In-app update says to install Latch with the Velopack setup exe** | Updates only work from an installed build under `%LocalAppData%\Latch`. Run `Latch-win-Setup.exe` instead of an unpackaged `Latch.exe`. |
+| **About Latch says updates are not public yet** | Expected while `MattrAus/latch` is private. Release builds never ask for a GitHub token. Public in-app updates start when the repository is public. |
+| **Reset or back up layouts and rules** | Open **Preferences → System & Privacy → Config folder** (`%AppData%\Latch\config.json`). Quit Latch from the tray before replacing `config.json`. Uninstall keeps that folder. For a full reset, delete it or run `Latch.exe --purge-user-data`. |
 | **A monitor was plugged in, unplugged, or scaled** | Latch refreshes displays after the change. If a zone overlay looks wrong, wait a moment or flash the layout again. |
 
-More setup and update details: [`docs/INSTALL.md`](../docs/INSTALL.md) · Privacy details: [`docs/PRIVACY.md`](../docs/PRIVACY.md)
+More install and update detail: [`docs/INSTALL.md`](../docs/INSTALL.md)  
+Privacy detail: [`docs/PRIVACY.md`](../docs/PRIVACY.md)
 
----
+## Report a bug or request a feature
 
-## Reporting Bugs & Requesting Features
+- **Bug:** open a [Bug Report](https://github.com/MattrAus/latch/issues/new?template=bug_report.yml). In Latch, use **About Latch → Report a bug** or the tray **Help → Report a bug…** item. Those links pre-fill version, Windows build, privilege mode, and monitor geometry.
+- **Idea:** open a [Feature Request](https://github.com/MattrAus/latch/issues/new?template=feature_request.yml), or use **About Latch → Feature request**.
+- Search [existing issues](https://github.com/MattrAus/latch/issues) before opening a new one.
 
-- **Found a bug?** Open a [**Bug Report**](https://github.com/MattrAus/latch/issues/new?template=bug_report.yml) (or click **Help → Report a bug…** inside Latch to pre-fill your version, Windows build, and display geometry).
-- **Have an idea?** Open a [**Feature Request**](https://github.com/MattrAus/latch/issues/new?template=feature_request.yml).
-- **Before opening a new issue**, please search [existing issues](https://github.com/MattrAus/latch/issues) in case a fix or workaround is already tracked.
+The bug form expects the same field names Latch sends: `version`, `windows`, `privilege`, and `monitors`. A pre-filled report looks like `v0.1.4`, `Windows NT 10.0.26100.0`, `Administrator`, and `1: 5120x1440 (Primary)`.
 
----
+## Support Latch
 
-## Supporting Latch
+Latch is free and open source under the [MIT License](../LICENSE).
 
-Latch is free, open-source software released under the [MIT License](../LICENSE) with zero ads, paywalls, or invasive tracking.
-
-If Latch makes your ultrawide or multi-monitor setup better, consider supporting ongoing development (and future Windows code-signing certificates) via [**GitHub Sponsors (@MattrAus)**](https://github.com/sponsors/MattrAus).
+If it helps your ultrawide or multi-monitor setup, you can support development and future code signing on [GitHub Sponsors (@MattrAus)](https://github.com/sponsors/MattrAus).

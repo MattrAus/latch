@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Docs and issue forms** — Support, install, privacy, and README notes match the current About, Preferences, and shortcut labels. Bug reports keep the `version`, `windows`, `privilege`, and `monitors` fields that Latch pre-fills.
+
 ## [0.1.4] - 2026-12-23
 
 ### Added

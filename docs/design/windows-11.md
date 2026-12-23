@@ -1,6 +1,6 @@
 # Windows 11 look (Latch shell)
 
-Latch stays React + shadcn inside WebView2. This branch maps WinUI / Windows app design onto existing tokens and WPF chrome. Behavior (snap, rules, updates) is unchanged.
+Latch stays React + shadcn inside WebView2. The shell maps WinUI / Windows app design onto existing tokens and WPF chrome. Snap, rules, and updates stay independent of this visual spec.
 
 ## Canonical references
 
@@ -26,9 +26,9 @@ Where [Fluent 2 on the web](https://fluent2.microsoft.design/) disagrees with th
 | Window corner | 8px via DWM when restored; 0 when maximized / snapped |
 | Standard control height | 32px |
 | Focus stroke | 2px accent |
-| Title bar height | 32px; 16px app icon; caption buttons full-bleed |
+| Title bar height | 40px (`h-10`); brand left, Workspace / Rules / Shortcuts center, utilities and caption buttons right |
 | Inactive title bar | Fade title / icon / captions (host `isWindowActive`) |
-| Navigation | Top NavigationView (≤5 sections: Workspace, Rules, Shortcuts) |
+| Navigation | Segmented tabs in the title bar: Workspace, Rules, Shortcuts |
 | Window base | Mica (`DWMWA_SYSTEMBACKDROP_TYPE` = MainWindow); solid fallback when transparency is off |
 | Content layers | Low-opacity `LayerFillColorDefault` on page sections; page chrome transparent so Mica shows |
 | Transient overlays | Acrylic-like / solid popover fill; menus use overlay radius |
