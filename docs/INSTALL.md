@@ -39,7 +39,7 @@ Privacy overview: [`PRIVACY.md`](PRIVACY.md). License: [MIT](../LICENSE).
 
 Version for a release tag is taken from the **git tag** (`v0.1.0` → `0.1.0`). Keep `Version` in `Latch.App.csproj` aligned for local dev; tags drive production builds.
 
-**Pre-release:** `0.x` tags (e.g. `v0.1.0`) and tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Stable `1.x` tags are full releases unless they include a pre-release suffix.
+**Pre-release:** tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Normal version tags, including `0.x` (e.g. `v0.1.3`), are published as full GitHub releases and marked latest so they appear on the repository homepage.
 
 ```bash
 git tag v0.1.4
