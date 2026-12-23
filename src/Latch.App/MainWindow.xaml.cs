@@ -37,8 +37,6 @@ public partial class MainWindow : Window
 
     private readonly AppServices _services;
     private readonly WebUiBridge _bridge;
-    private CoreWebView2Environment? _webEnvironment;
-    private readonly Dictionary<string, MemoryStream> _previewStreams = new(StringComparer.OrdinalIgnoreCase);
     private HwndSource? _hwndSource;
     private DispatcherTimer? _displayChangeDebounce;
     private DispatcherTimer? _windowsChangedDebounce;
@@ -238,7 +236,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (CanRunLivePreview())
+        if (CanRunLivePreview() && frames.Count > 0)
         {
             _bridge.PushMonitorPreviews(frames);
         }
@@ -842,42 +840,6 @@ public partial class MainWindow : Window
         RootGrid.Margin = new Thickness(fallbackX, fallbackY, fallbackX, fallbackY);
     }
 
-    private void OnPreviewWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
-    {
-        if (_webEnvironment is null
-            || !Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri)
-            || !uri.AbsolutePath.StartsWith("/preview/", StringComparison.OrdinalIgnoreCase)
-            || !uri.AbsolutePath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        var encoded = uri.AbsolutePath["/preview/".Length..^4];
-        var monitorKey = Uri.UnescapeDataString(encoded);
-        if (!_services.LivePreview.TryGetJpeg(monitorKey, out var bytes) || bytes.Length == 0)
-        {
-            e.Response = _webEnvironment.CreateWebResourceResponse(
-                null,
-                404,
-                "Not Found",
-                "Content-Type: text/plain");
-            return;
-        }
-
-        if (_previewStreams.Remove(monitorKey, out var previous))
-        {
-            previous.Dispose();
-        }
-
-        var stream = new MemoryStream(bytes, writable: false);
-        _previewStreams[monitorKey] = stream;
-        e.Response = _webEnvironment.CreateWebResourceResponse(
-            stream,
-            200,
-            "OK",
-            "Content-Type: image/jpeg\nCache-Control: no-store");
-    }
-
     private static bool IsAllowedWebUiUri(string? rawUri) =>
         Uri.TryCreate(rawUri, UriKind.Absolute, out var uri)
         && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
@@ -901,7 +863,6 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(userDataFolder);
 
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
-            _webEnvironment = env;
             await DashboardWebView.EnsureCoreWebView2Async(env);
 
             var core = DashboardWebView.CoreWebView2;
@@ -922,10 +883,6 @@ public partial class MainWindow : Window
                 VirtualHost,
                 webUiDir,
                 CoreWebView2HostResourceAccessKind.Allow);
-            core.AddWebResourceRequestedFilter(
-                $"https://{VirtualHost}/preview/*",
-                CoreWebView2WebResourceContext.Image);
-            core.WebResourceRequested += OnPreviewWebResourceRequested;
 
             // Strictly confine the elevated WebView2 host to https://appassets.latch.local
             core.NavigationStarting += (_, args) =>

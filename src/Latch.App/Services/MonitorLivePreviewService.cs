@@ -508,21 +508,6 @@ public sealed class MonitorLivePreviewService : IDisposable
         }
     }
 
-    public bool TryGetJpeg(string monitorKey, out byte[] bytes)
-    {
-        lock (_gate)
-        {
-            if (_jpegs.TryGetValue(monitorKey, out var jpeg))
-            {
-                bytes = jpeg.Bytes;
-                return true;
-            }
-        }
-
-        bytes = [];
-        return false;
-    }
-
     private string StoreJpegFrame(string monitorKey, Bitmap thumb)
     {
         _jpegStream.SetLength(0);
@@ -538,10 +523,7 @@ public sealed class MonitorLivePreviewService : IDisposable
         var bytes = _jpegStream.ToArray();
         var sequence = ++_jpegSequence;
         _jpegs[monitorKey] = new PreviewJpeg(bytes, sequence);
-        return "https://appassets.latch.local/preview/"
-            + Uri.EscapeDataString(monitorKey)
-            + ".jpg?v="
-            + sequence.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return "data:image/jpeg;base64," + Convert.ToBase64String(bytes);
     }
 
     private static int HashBezelBounds(IReadOnlyList<PreviewBezelBounds> bezels)
@@ -587,7 +569,7 @@ public sealed class MonitorLivePreviewService : IDisposable
         int rop);
 }
 
-public sealed record MonitorLivePreviewFrame(string MonitorKey, string Url);
+public sealed record MonitorLivePreviewFrame(string MonitorKey, string DataUrl);
 
 internal sealed record PreviewJpeg(byte[] Bytes, int Sequence);
 
