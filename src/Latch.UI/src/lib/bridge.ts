@@ -333,6 +333,9 @@ export type HostEvent =
       type: "monitorPreview"
       frames: Array<{ monitorKey: string; dataUrl: string }>
     }
+  | {
+      type: "monitorPreviewCleared"
+    }
 
 export type SupportLinkTarget =
   | "sponsor"

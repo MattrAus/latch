@@ -45,6 +45,9 @@ public sealed class WebUiBridge
     private readonly Action<WindowControlAction>? _controlWindow;
     private readonly Action<bool>? _setLivePreviewEnabled;
     private string _statusText = "Ready — Drag windows with your bind chord to snap into a zone.";
+    private readonly Dictionary<string, string> _sentWindowIcons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sentKnownAppIcons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _sentRuleIcons = new(StringComparer.OrdinalIgnoreCase);
 
     public WebUiBridge(
         AppServices services,
@@ -83,6 +86,18 @@ public sealed class WebUiBridge
         }
 
         PushState();
+    }
+
+    public void InvalidateSentIcons()
+    {
+        _sentWindowIcons.Clear();
+        _sentKnownAppIcons.Clear();
+        _sentRuleIcons.Clear();
+    }
+
+    public void ClearMonitorPreviews()
+    {
+        _postJsonToWeb(JsonSerializer.Serialize(new { type = "monitorPreviewCleared" }, JsonOptions));
     }
 
     public void PushMonitorPreviews(IReadOnlyList<MonitorLivePreviewFrame> frames)
@@ -284,15 +299,16 @@ public sealed class WebUiBridge
             var visual = _services.AppIcons.ResolveForWindow(w.ExeName, w.ExePath);
             var isPinned = _services.Borderless.IsWindowPinned(w.Hwnd);
             var hasPreLatch = _services.Snapper.HasPreLatchState(w.Hwnd);
+            var hwndText = FormatHwnd(w.Hwnd);
 
             return new
             {
-                hwnd = FormatHwnd(w.Hwnd),
+                hwnd = hwndText,
                 title = w.Title,
                 exeName = w.ExeName,
                 exePath = visual.ExePath,
                 appName = visual.AppName,
-                iconDataUrl = visual.IconDataUrl,
+                iconDataUrl = TakeIconIfChanged(_sentWindowIcons, hwndText + "|" + w.ExeName, visual.IconDataUrl),
                 monitorKey = w.Monitor?.Key,
                 isPinned,
                 isRecentTarget = lastTarget != IntPtr.Zero ? w.Hwnd == lastTarget : i == 0,
@@ -307,7 +323,7 @@ public sealed class WebUiBridge
             exeName = a.ExeName,
             appName = a.AppName,
             exePath = a.ExePath,
-            iconDataUrl = a.IconDataUrl,
+            iconDataUrl = TakeIconIfChanged(_sentKnownAppIcons, a.ExeName, a.IconDataUrl),
             isRunning = a.IsRunning,
             source = a.Source,
         }).ToList();
@@ -321,7 +337,7 @@ public sealed class WebUiBridge
                 exeName = r.ExeName,
                 exePath = visual.ExePath ?? r.ExePath,
                 appName = visual.AppName,
-                iconDataUrl = visual.IconDataUrl,
+                iconDataUrl = TakeIconIfChanged(_sentRuleIcons, r.ExeName, visual.IconDataUrl),
                 presetName = r.PresetName,
                 monitorKey = r.MonitorKey,
                 targetZoneIndex = r.TargetZoneIndex,
@@ -457,6 +473,10 @@ public sealed class WebUiBridge
             switch (cmdType)
             {
                 case "getState":
+                    InvalidateSentIcons();
+                    PushState();
+                    break;
+
                 case "refreshWindows":
                     PushState();
                     break;
@@ -1681,6 +1701,27 @@ public sealed class WebUiBridge
         obj.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.String
             ? el.GetString()
             : null;
+
+    private static string? TakeIconIfChanged(
+        Dictionary<string, string> sent,
+        string key,
+        string? iconDataUrl)
+    {
+        if (string.IsNullOrEmpty(iconDataUrl))
+        {
+            sent.Remove(key);
+            return iconDataUrl;
+        }
+
+        if (sent.TryGetValue(key, out var previous)
+            && string.Equals(previous, iconDataUrl, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        sent[key] = iconDataUrl;
+        return iconDataUrl;
+    }
 
     private static string FormatHwnd(IntPtr hwnd) =>
         hwnd.ToInt64().ToString(CultureInfo.InvariantCulture);

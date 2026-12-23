@@ -205,9 +205,12 @@ export function App() {
     const unsubscribe = subscribeHostEvents((evt) => {
       switch (evt.type) {
         case "state":
-          setState({
+          setState((prev) => ({
             ...FALLBACK_STATE,
             ...evt.data,
+            windows: mergeWindowIcons(prev.windows, evt.data.windows),
+            knownApps: mergeKnownAppIcons(prev.knownApps, evt.data.knownApps),
+            rules: mergeRuleIcons(prev.rules, evt.data.rules),
             general: normalizeGeneralDto({
               ...FALLBACK_STATE.general,
               ...evt.data.general,
@@ -217,7 +220,7 @@ export function App() {
               ...FALLBACK_STATE.telemetry,
               ...(evt.data.telemetry ?? {}),
             },
-          })
+          }))
           break
         case "toast":
           switch (evt.level) {
@@ -264,6 +267,11 @@ export function App() {
             }
             return changed ? next : prev
           })
+          break
+        case "monitorPreviewCleared":
+          setMonitorPreviews((prev) =>
+            Object.keys(prev).length === 0 ? prev : {}
+          )
           break
         case "exePicked":
         case "layoutExport":
@@ -1006,6 +1014,69 @@ export function App() {
       />
     </div>
   )
+}
+
+function mergeWindowIcons(
+  previous: AppState["windows"],
+  incoming: AppState["windows"] | undefined
+): AppState["windows"] {
+  if (!incoming) {
+    return previous
+  }
+
+  const previousByHwnd = new Map(previous.map((window) => [window.hwnd, window]))
+  return incoming.map((window) => {
+    if (window.iconDataUrl) {
+      return window
+    }
+
+    const prior = previousByHwnd.get(window.hwnd)
+    return prior?.iconDataUrl && prior.exeName === window.exeName
+      ? { ...window, iconDataUrl: prior.iconDataUrl }
+      : window
+  })
+}
+
+function mergeKnownAppIcons(
+  previous: AppState["knownApps"],
+  incoming: AppState["knownApps"] | undefined
+): AppState["knownApps"] {
+  if (!incoming) {
+    return previous
+  }
+
+  const previousByExe = new Map(
+    previous.map((app) => [app.exeName.toLowerCase(), app])
+  )
+  return incoming.map((app) => {
+    if (app.iconDataUrl) {
+      return app
+    }
+
+    const prior = previousByExe.get(app.exeName.toLowerCase())
+    return prior?.iconDataUrl ? { ...app, iconDataUrl: prior.iconDataUrl } : app
+  })
+}
+
+function mergeRuleIcons(
+  previous: AppState["rules"],
+  incoming: AppState["rules"] | undefined
+): AppState["rules"] {
+  if (!incoming) {
+    return previous
+  }
+
+  const previousByExe = new Map(
+    previous.map((rule) => [rule.exeName.toLowerCase(), rule])
+  )
+  return incoming.map((rule) => {
+    if (rule.iconDataUrl) {
+      return rule
+    }
+
+    const prior = previousByExe.get(rule.exeName.toLowerCase())
+    return prior?.iconDataUrl ? { ...rule, iconDataUrl: prior.iconDataUrl } : rule
+  })
 }
 
 export default App

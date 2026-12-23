@@ -77,7 +77,11 @@ public partial class MainWindow : Window
         _services.Theme.Changed += OnSystemThemeChanged;
         _services.Layouts.Changed += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
         _services.Monitors.Changed += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
-        _services.AppIcons.CatalogUpdated += () => Dispatcher.BeginInvoke(() => _bridge.PushState());
+        _services.AppIcons.CatalogUpdated += () => Dispatcher.BeginInvoke(() =>
+        {
+            _bridge.InvalidateSentIcons();
+            _bridge.PushState();
+        });
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -977,6 +981,11 @@ public partial class MainWindow : Window
     {
         _isWindowActive = false;
         StopLivePreviewTimer();
+        if (_webReady)
+        {
+            _bridge.ClearMonitorPreviews();
+        }
+
         _services.Hotkeys?.CancelCapture();
         if (_webReady)
         {
@@ -1032,6 +1041,11 @@ public partial class MainWindow : Window
 
         e.Cancel = true;
         StopLivePreviewTimer();
+        if (_webReady)
+        {
+            _bridge.ClearMonitorPreviews();
+        }
+
         Hide();
 
         // Suspend WebView2 while hidden in the system tray to minimize background RAM.
