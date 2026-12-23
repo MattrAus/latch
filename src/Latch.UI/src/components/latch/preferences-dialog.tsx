@@ -28,8 +28,14 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { JsonHighlight } from "@/components/latch/json-highlight"
 import {
   DRAG_SNAP_MOD_ALT,
   DRAG_SNAP_MOD_CONTROL,
@@ -722,20 +728,57 @@ export function PreferencesDialog({
                       </FieldDescription>
                     </FieldContent>
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => setShowPayload((v) => !v)}
-                        className={cn(
-                          "h-6 gap-1 px-2 text-[11px]",
-                          showPayload &&
-                            "border-primary/40 bg-primary/12 text-primary"
-                        )}
-                      >
-                        <CodeXmlIcon className="size-3 text-primary" />
-                        {showPayload ? "Hide payload" : "Inspect payload"}
-                      </Button>
+                      <Popover open={showPayload} onOpenChange={setShowPayload}>
+                        <PopoverTrigger
+                          render={
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              className={cn(
+                                "h-6 gap-1 px-2 text-[11px]",
+                                showPayload &&
+                                  "border-primary/40 bg-primary/12 text-primary"
+                              )}
+                            />
+                          }
+                        >
+                          <CodeXmlIcon className="size-3 text-primary" />
+                          Inspect payload
+                        </PopoverTrigger>
+                        <PopoverContent
+                          align="end"
+                          side="bottom"
+                          sideOffset={8}
+                          className="w-[min(26rem,calc(100vw-2rem))] gap-2 p-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              Exact JSON sent when enabled
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={handleCopyPayload}
+                            >
+                              {copiedPayload ? (
+                                <CheckIcon
+                                  data-icon="inline-start"
+                                  className="text-primary"
+                                />
+                              ) : (
+                                <CopyIcon data-icon="inline-start" />
+                              )}
+                              {copiedPayload ? "Copied" : "Copy"}
+                            </Button>
+                          </div>
+                          <JsonHighlight
+                            json={telemetry.previewJson}
+                            className="max-h-56 min-w-0 rounded-md border bg-background/65 p-2"
+                          />
+                        </PopoverContent>
+                      </Popover>
                       <Switch
                         id="pref-telemetry"
                         size="sm"
@@ -746,35 +789,6 @@ export function PreferencesDialog({
                       />
                     </div>
                   </Field>
-
-                  {showPayload ? (
-                    <div className="space-y-1.5 rounded-md border bg-background/65 p-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          Exact JSON sent when enabled
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={handleCopyPayload}
-                        >
-                          {copiedPayload ? (
-                            <CheckIcon
-                              data-icon="inline-start"
-                              className="text-primary"
-                            />
-                          ) : (
-                            <CopyIcon data-icon="inline-start" />
-                          )}
-                          {copiedPayload ? "Copied" : "Copy"}
-                        </Button>
-                      </div>
-                      <pre className="max-h-32 overflow-auto font-mono text-[10.5px] leading-relaxed text-muted-foreground">
-                        {telemetry.previewJson}
-                      </pre>
-                    </div>
-                  ) : null}
                 </div>
               </FieldGroup>
             </section>
