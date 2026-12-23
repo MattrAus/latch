@@ -147,7 +147,7 @@ public partial class MainWindow : Window
     public void SetLivePreviewEnabled(bool enabled)
     {
         _livePreviewRequested = enabled;
-        if (enabled && IsVisible && _webReady && !_livePreviewPausedForDrag)
+        if (enabled && CanRunLivePreview())
         {
             StartLivePreviewTimer();
             _ = CaptureAndPushLivePreviewAsync();
@@ -167,12 +167,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_livePreviewRequested && IsVisible && _webReady)
+        if (CanRunLivePreview())
         {
             StartLivePreviewTimer();
             _ = CaptureAndPushLivePreviewAsync();
         }
     }
+
+    private bool CanRunLivePreview() =>
+        _livePreviewRequested
+        && IsVisible
+        && _webReady
+        && _isWindowActive
+        && !_livePreviewPausedForDrag;
 
     private void StartLivePreviewTimer()
     {
@@ -185,21 +192,10 @@ public partial class MainWindow : Window
             _livePreviewTimer.Tick += OnLivePreviewTick;
         }
 
-        SyncLivePreviewInterval();
         if (!_livePreviewTimer.IsEnabled)
         {
             _livePreviewTimer.Start();
         }
-    }
-
-    private void SyncLivePreviewInterval()
-    {
-        if (_livePreviewTimer is null)
-        {
-            return;
-        }
-
-        _livePreviewTimer.Interval = TimeSpan.FromMilliseconds(_isWindowActive ? 66 : 220);
     }
 
     private void StopLivePreviewTimer()
@@ -214,7 +210,7 @@ public partial class MainWindow : Window
 
     private void OnLivePreviewTick(object? sender, EventArgs e)
     {
-        if (!_livePreviewRequested || !IsVisible || !_webReady)
+        if (!CanRunLivePreview())
         {
             StopLivePreviewTimer();
             return;
@@ -236,7 +232,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_livePreviewRequested && IsVisible && _webReady)
+        if (CanRunLivePreview())
         {
             _bridge.PushMonitorPreviews(frames);
         }
@@ -333,7 +329,7 @@ public partial class MainWindow : Window
         }
 
         Activate();
-        if (_livePreviewRequested && _webReady)
+        if (CanRunLivePreview())
         {
             StartLivePreviewTimer();
             _ = CaptureAndPushLivePreviewAsync();
@@ -964,7 +960,12 @@ public partial class MainWindow : Window
     private void OnWindowActivated(object? sender, EventArgs e)
     {
         _isWindowActive = true;
-        SyncLivePreviewInterval();
+        if (CanRunLivePreview())
+        {
+            StartLivePreviewTimer();
+            _ = CaptureAndPushLivePreviewAsync();
+        }
+
         ApplyWindowChrome(_effectiveIsDark);
         if (_webReady)
         {
@@ -975,7 +976,7 @@ public partial class MainWindow : Window
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
         _isWindowActive = false;
-        SyncLivePreviewInterval();
+        StopLivePreviewTimer();
         _services.Hotkeys?.CancelCapture();
         if (_webReady)
         {
