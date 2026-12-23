@@ -442,7 +442,7 @@ export function PreferencesDialog({
                       Drag to snap
                     </FieldLabel>
                     <FieldDescription>
-                      Off, always on drag, or a modifier chord + Drag
+                      Off, always while dragging, or with a modifier
                     </FieldDescription>
                   </FieldContent>
                   <DragSnapTriSelect
@@ -540,7 +540,7 @@ export function PreferencesDialog({
                         </span>
                         <Kbd>Arrows</Kbd>
                       </KbdGroup>
-                      <span>zone move</span>
+                      <span>Move between zones</span>
                     </FieldLabel>
                     <FieldDescription>
                       Move the focused window across Latch zones
@@ -616,10 +616,10 @@ export function PreferencesDialog({
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="pref-pack-vacate">
-                    Fill an empty zone from next door
+                    Fill a vacated zone
                   </FieldLabel>
                   <FieldDescription>
-                    When a zone empties, slide a neighboring window in (one hop)
+                    Slide a neighboring window into the empty zone
                   </FieldDescription>
                 </FieldContent>
                 <Switch
@@ -638,30 +638,26 @@ export function PreferencesDialog({
                     Remember last zone
                   </FieldLabel>
                   <FieldDescription>
-                    Hint the last zone per app on drag — never auto-places
+                    Hint the last zone for each app while dragging. Latch never places a window on its own.
                   </FieldDescription>
-                </FieldContent>
-                <div className="flex shrink-0 items-center gap-2.5">
                   {onClearSpatialMemory ? (
-                    <Button
+                    <button
                       type="button"
-                      variant="outline"
-                      size="xs"
-                      className="h-6 px-2 text-[11px]"
+                      className="w-fit text-[11px] font-medium text-primary underline-offset-2 hover:underline"
                       onClick={onClearSpatialMemory}
                     >
-                      Clear memory
-                    </Button>
+                      Clear remembered zones
+                    </button>
                   ) : null}
-                  <Switch
-                    id="pref-spatial-memory"
-                    size="sm"
-                    checked={general.softSpatialMemory ?? true}
-                    onCheckedChange={(checked) =>
-                      onUpdateGeneral({ softSpatialMemory: checked })
-                    }
-                  />
-                </div>
+                </FieldContent>
+                <Switch
+                  id="pref-spatial-memory"
+                  size="sm"
+                  checked={general.softSpatialMemory ?? true}
+                  onCheckedChange={(checked) =>
+                    onUpdateGeneral({ softSpatialMemory: checked })
+                  }
+                />
               </Field>
             </FieldGroup>
           </section>
@@ -805,6 +801,7 @@ export function PreferencesDialog({
                   </FieldDescription>
                 </FieldContent>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-muted-foreground">Folders:</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -812,7 +809,7 @@ export function PreferencesDialog({
                     onClick={onOpenConfigFolder}
                   >
                     <FolderOpenIcon data-icon="inline-start" />
-                    Config folder
+                    Config
                   </Button>
                   <Button
                     type="button"
@@ -821,7 +818,7 @@ export function PreferencesDialog({
                     onClick={onOpenLogsFolder}
                   >
                     <FolderOpenIcon data-icon="inline-start" />
-                    Logs folder
+                    Logs
                   </Button>
                 </div>
               </Field>
@@ -853,7 +850,7 @@ export function PreferencesDialog({
           </div>
         </DialogHeader>
 
-        <div className="grid min-h-[340px] grid-cols-1 sm:grid-cols-[180px_1fr]">
+        <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr]">
           <nav
             aria-label="Preference categories"
             className="flex flex-row gap-1 border-b border-border/60 bg-muted/15 p-2 sm:flex-col sm:border-r sm:border-b-0 sm:p-2.5"
