@@ -418,14 +418,17 @@ function ZoneGapControl({
         className={cn(
           "inline-flex h-7 items-stretch overflow-hidden rounded-[4px] border shadow-xs",
           none
-            ? "border-border bg-background dark:border-input dark:bg-input/30"
+            ? "border-border/70 bg-muted/30 opacity-45 dark:border-input/70"
             : "border-primary/40 bg-primary/12"
         )}
       >
         <div className="relative h-7 w-28">
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-muted-foreground/25"
+            className={cn(
+              "absolute inset-0",
+              none ? "bg-muted-foreground/15" : "bg-muted-foreground/25"
+            )}
           />
           <div
             aria-hidden="true"
@@ -433,14 +436,16 @@ function ZoneGapControl({
             className="absolute inset-y-0 left-0 bg-primary/55"
             style={{ width: `${(effectiveGap / ZONE_GAP_MAX) * 100}%` }}
           />
-          <div
-            aria-hidden="true"
-            data-zone-gap-pipe=""
-            className="absolute top-0 h-full w-0.5 bg-primary"
-            style={{
-              left: `calc(${(effectiveGap / ZONE_GAP_MAX) * 100}% - ${(effectiveGap / ZONE_GAP_MAX) * 2}px)`,
-            }}
-          />
+          {none ? null : (
+            <div
+              aria-hidden="true"
+              data-zone-gap-pipe=""
+              className="absolute top-0 h-full w-0.5 bg-primary"
+              style={{
+                left: `calc(${(effectiveGap / ZONE_GAP_MAX) * 100}% - ${(effectiveGap / ZONE_GAP_MAX) * 2}px)`,
+              }}
+            />
+          )}
           <input
             type="range"
             min={ZONE_GAP_MIN}
@@ -635,7 +640,6 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-smooth-snap"
-                    size="sm"
                     checked={general.animateWindowSnap ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ animateWindowSnap: checked })
@@ -661,7 +665,6 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-max-snap"
-                    size="sm"
                     checked={general.snapOnMaximize}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ snapOnMaximize: checked })
@@ -680,7 +683,6 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-caption-flyout"
-                    size="sm"
                     checked={general.captionSnapFlyout ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ captionSnapFlyout: checked })
@@ -720,7 +722,6 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-win-arrow"
-                    size="sm"
                     checked={general.winArrowSnap ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ winArrowSnap: checked })
@@ -760,7 +761,6 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-prefer-empty"
-                  size="sm"
                   checked={general.preferEmptyZones ?? true}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ preferEmptyZones: checked })
@@ -779,7 +779,6 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-pack-vacate"
-                  size="sm"
                   checked={general.packOnVacate ?? false}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ packOnVacate: checked })
@@ -807,7 +806,6 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-spatial-memory"
-                  size="sm"
                   checked={general.softSpatialMemory ?? true}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ softSpatialMemory: checked })
@@ -834,7 +832,6 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-start-windows"
-                    size="sm"
                     checked={general.startWithWindows ?? false}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ startWithWindows: checked })
@@ -860,7 +857,6 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-always-admin"
-                    size="sm"
                     checked={general.alwaysRunAsAdmin ?? false}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ alwaysRunAsAdmin: checked })
@@ -932,7 +928,6 @@ export function PreferencesDialog({
                       </Popover>
                       <Switch
                         id="pref-telemetry"
-                        size="sm"
                         checked={telemetry.enabled}
                         onCheckedChange={(checked) =>
                           onUpdateGeneral({ telemetryEnabled: checked })
