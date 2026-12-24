@@ -422,50 +422,70 @@ function ZoneGapControl({
             : "border-primary/40 bg-primary/12"
         )}
       >
-        <input
-          type="range"
-          min={ZONE_GAP_MIN}
-          max={ZONE_GAP_MAX}
-          step={1}
-          value={effectiveGap}
-          aria-label="Zone gap in pixels"
-          aria-valuemin={ZONE_GAP_MIN}
-          aria-valuemax={ZONE_GAP_MAX}
-          aria-valuenow={effectiveGap}
-          aria-valuetext={none ? "None" : `${effectiveGap} px`}
-          className="zone-gap-slider h-7 w-28 cursor-pointer"
-          onPointerDown={() => {
-            pointerActiveRef.current = true
-          }}
-          onPointerUp={() => {
-            pointerActiveRef.current = false
-            flushPending()
-          }}
-          onPointerCancel={() => {
-            pointerActiveRef.current = false
-            flushPending()
-          }}
-          onBlur={() => {
-            pointerActiveRef.current = false
-            flushPending()
-          }}
-          onChange={(event) => {
-            commitGap(Number(event.target.value))
-            if (!pointerActiveRef.current) {
-              if (debounceTimerRef.current !== null) {
-                clearTimeout(debounceTimerRef.current)
-              }
-              debounceTimerRef.current = setTimeout(() => {
-                debounceTimerRef.current = null
-                if (uncommittedRef.current !== null) {
-                  const pending = uncommittedRef.current
-                  uncommittedRef.current = null
-                  onChangeRef.current(pending)
+        <div className="relative h-7 w-28">
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-muted-foreground/25"
+          />
+          <div
+            aria-hidden="true"
+            data-zone-gap-fill=""
+            className="absolute inset-y-0 left-0 bg-primary/55"
+            style={{ width: `${(effectiveGap / ZONE_GAP_MAX) * 100}%` }}
+          />
+          <div
+            aria-hidden="true"
+            data-zone-gap-pipe=""
+            className="absolute top-0 h-full w-0.5 bg-primary"
+            style={{
+              left: `calc(${(effectiveGap / ZONE_GAP_MAX) * 100}% - ${(effectiveGap / ZONE_GAP_MAX) * 2}px)`,
+            }}
+          />
+          <input
+            type="range"
+            min={ZONE_GAP_MIN}
+            max={ZONE_GAP_MAX}
+            step={1}
+            value={effectiveGap}
+            aria-label="Zone gap in pixels"
+            aria-valuemin={ZONE_GAP_MIN}
+            aria-valuemax={ZONE_GAP_MAX}
+            aria-valuenow={effectiveGap}
+            aria-valuetext={none ? "None" : `${effectiveGap} px`}
+            className="absolute inset-0 z-10 h-7 w-28 cursor-pointer opacity-0"
+            onPointerDown={() => {
+              pointerActiveRef.current = true
+            }}
+            onPointerUp={() => {
+              pointerActiveRef.current = false
+              flushPending()
+            }}
+            onPointerCancel={() => {
+              pointerActiveRef.current = false
+              flushPending()
+            }}
+            onBlur={() => {
+              pointerActiveRef.current = false
+              flushPending()
+            }}
+            onChange={(event) => {
+              commitGap(Number(event.target.value))
+              if (!pointerActiveRef.current) {
+                if (debounceTimerRef.current !== null) {
+                  clearTimeout(debounceTimerRef.current)
                 }
-              }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
-            }
-          }}
-        />
+                debounceTimerRef.current = setTimeout(() => {
+                  debounceTimerRef.current = null
+                  if (uncommittedRef.current !== null) {
+                    const pending = uncommittedRef.current
+                    uncommittedRef.current = null
+                    onChangeRef.current(pending)
+                  }
+                }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
+              }
+            }}
+          />
+        </div>
         <span
           className={cn(
             "flex min-w-12 items-center justify-end px-2 font-mono text-xs font-semibold tabular-nums",
