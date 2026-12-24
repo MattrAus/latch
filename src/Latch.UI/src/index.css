@@ -244,3 +244,38 @@ html.dark[data-mica="false"] {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+
+.zone-gap-slider {
+  appearance: none;
+  background: transparent;
+}
+
+.zone-gap-slider::-webkit-slider-runnable-track {
+  height: 100%;
+  border-radius: 0;
+  background: color-mix(in oklab, var(--muted-foreground) 28%, transparent);
+}
+
+.zone-gap-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: var(--primary);
+}
+
+.zone-gap-slider::-moz-range-track {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in oklab, var(--muted-foreground) 28%, transparent);
+}
+
+.zone-gap-slider::-moz-range-thumb {
+  width: 12px;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: var(--primary);
+}

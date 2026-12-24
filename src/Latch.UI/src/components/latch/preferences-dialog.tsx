@@ -390,79 +390,91 @@ function ZoneGapControl({
   }
 
   return (
-    <div
-      className={cn(
-        "inline-flex h-7 shrink-0 items-center gap-2 rounded-[4px] border px-2 shadow-xs",
-        none
-          ? "border-border bg-background dark:border-input dark:bg-input/30"
-          : "border-primary/40 bg-primary/12"
-      )}
-    >
-      <input
-        type="range"
-        min={ZONE_GAP_MIN}
-        max={ZONE_GAP_MAX}
-        step={1}
-        value={effectiveGap}
-        aria-label="Zone gap in pixels"
-        aria-valuemin={ZONE_GAP_MIN}
-        aria-valuemax={ZONE_GAP_MAX}
-        aria-valuenow={effectiveGap}
-        aria-valuetext={none ? "None" : `${effectiveGap} px`}
-        className="h-1.5 w-28 cursor-pointer accent-primary"
-        onPointerDown={() => {
-          pointerActiveRef.current = true
-        }}
-        onPointerUp={() => {
-          pointerActiveRef.current = false
-          flushPending()
-        }}
-        onPointerCancel={() => {
-          pointerActiveRef.current = false
-          flushPending()
-        }}
-        onBlur={() => {
-          pointerActiveRef.current = false
-          flushPending()
-        }}
-        onChange={(event) => {
-          commitGap(Number(event.target.value))
-          if (!pointerActiveRef.current) {
-            if (debounceTimerRef.current !== null) {
-              clearTimeout(debounceTimerRef.current)
-            }
-            debounceTimerRef.current = setTimeout(() => {
-              debounceTimerRef.current = null
-              if (uncommittedRef.current !== null) {
-                const pending = uncommittedRef.current
-                uncommittedRef.current = null
-                onChangeRef.current(pending)
-              }
-            }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
-          }
-        }}
-      />
-      <button
+    <div className="flex shrink-0 items-center gap-2">
+      <Button
         type="button"
+        variant="outline"
+        size="xs"
+        aria-pressed={none}
         className={cn(
-          "min-w-12 text-right font-mono text-xs font-semibold tabular-nums",
-          none ? "text-muted-foreground" : "text-primary"
+          "h-7 px-2.5 text-xs",
+          none && "border-primary/40 bg-primary/12 text-primary"
         )}
-        aria-label={none ? "Restore last zone gap" : "Set zone gap to none"}
         onClick={() => {
           pointerActiveRef.current = false
           if (debounceTimerRef.current !== null) {
             clearTimeout(debounceTimerRef.current)
             debounceTimerRef.current = null
           }
-          const next = none ? lastGapRef.current : 0
           uncommittedRef.current = null
+          const next = none ? lastGapRef.current : 0
           setOptimistic({ propSnapshot: clamped, value: next })
           onChange(next)
         }}
       >
-        {none ? "None" : `${effectiveGap} px`}
-      </button>
+        None
+      </Button>
+      <div
+        className={cn(
+          "inline-flex h-7 items-stretch overflow-hidden rounded-[4px] border shadow-xs",
+          none
+            ? "border-border bg-background dark:border-input dark:bg-input/30"
+            : "border-primary/40 bg-primary/12"
+        )}
+      >
+        <input
+          type="range"
+          min={ZONE_GAP_MIN}
+          max={ZONE_GAP_MAX}
+          step={1}
+          value={effectiveGap}
+          aria-label="Zone gap in pixels"
+          aria-valuemin={ZONE_GAP_MIN}
+          aria-valuemax={ZONE_GAP_MAX}
+          aria-valuenow={effectiveGap}
+          aria-valuetext={none ? "None" : `${effectiveGap} px`}
+          className="zone-gap-slider h-7 w-28 cursor-pointer"
+          onPointerDown={() => {
+            pointerActiveRef.current = true
+          }}
+          onPointerUp={() => {
+            pointerActiveRef.current = false
+            flushPending()
+          }}
+          onPointerCancel={() => {
+            pointerActiveRef.current = false
+            flushPending()
+          }}
+          onBlur={() => {
+            pointerActiveRef.current = false
+            flushPending()
+          }}
+          onChange={(event) => {
+            commitGap(Number(event.target.value))
+            if (!pointerActiveRef.current) {
+              if (debounceTimerRef.current !== null) {
+                clearTimeout(debounceTimerRef.current)
+              }
+              debounceTimerRef.current = setTimeout(() => {
+                debounceTimerRef.current = null
+                if (uncommittedRef.current !== null) {
+                  const pending = uncommittedRef.current
+                  uncommittedRef.current = null
+                  onChangeRef.current(pending)
+                }
+              }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
+            }
+          }}
+        />
+        <span
+          className={cn(
+            "flex min-w-12 items-center justify-end px-2 font-mono text-xs font-semibold tabular-nums",
+            none ? "text-muted-foreground" : "text-primary"
+          )}
+        >
+          {none ? "0 px" : `${effectiveGap} px`}
+        </span>
+      </div>
     </div>
   )
 }
@@ -707,7 +719,7 @@ export function PreferencesDialog({
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel>Zone gap</FieldLabel>
-                  <FieldDescription>
+                  <FieldDescription className="whitespace-nowrap">
                     Space between snapped zones
                   </FieldDescription>
                 </FieldContent>
