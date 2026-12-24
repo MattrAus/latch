@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Preferences size** — The Preferences dialog keeps one height across Snapping, Zone Behavior, and System & Privacy.
 - **Zone gap control** — None stays a separate button. Gap is a matching-height button whose fill, from the left edge to the slider pipe, matches the gap Latch will apply. None hides the pipe and dims the slider.
 - **Preferences toggles** — Snapping, zone, and system switches use the default size so they are easier to hit.
+- **Preferences rows** — Labels and descriptions sit closer, descriptions are slightly smaller, and toggles plus gap controls match that combined text height. Anonymous stats copy no longer uses an em dash.
 
 ## [0.1.4] - 2026-12-23
 

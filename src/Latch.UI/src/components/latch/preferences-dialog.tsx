@@ -397,7 +397,7 @@ function ZoneGapControl({
         size="xs"
         aria-pressed={none}
         className={cn(
-          "h-7 px-2.5 text-xs",
+          "h-9 px-2.5 text-xs",
           none && "border-primary/40 bg-primary/12 text-primary"
         )}
         onClick={() => {
@@ -416,13 +416,13 @@ function ZoneGapControl({
       </Button>
       <div
         className={cn(
-          "inline-flex h-7 items-stretch overflow-hidden rounded-[4px] border shadow-xs",
+          "inline-flex h-9 items-stretch overflow-hidden rounded-[4px] border shadow-xs",
           none
             ? "border-border/70 bg-muted/30 opacity-45 dark:border-input/70"
             : "border-primary/40 bg-primary/12"
         )}
       >
-        <div className="relative h-7 w-28">
+        <div className="relative h-9 w-28">
           <div
             aria-hidden="true"
             className={cn(
@@ -457,7 +457,7 @@ function ZoneGapControl({
             aria-valuemax={ZONE_GAP_MAX}
             aria-valuenow={effectiveGap}
             aria-valuetext={none ? "None" : `${effectiveGap} px`}
-            className="absolute inset-0 z-10 h-7 w-28 cursor-pointer opacity-0"
+            className="absolute inset-0 z-10 h-9 w-28 cursor-pointer opacity-0"
             onPointerDown={() => {
               pointerActiveRef.current = true
             }}
@@ -640,6 +640,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-smooth-snap"
+                    size="lg"
                     checked={general.animateWindowSnap ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ animateWindowSnap: checked })
@@ -665,6 +666,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-max-snap"
+                    size="lg"
                     checked={general.snapOnMaximize}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ snapOnMaximize: checked })
@@ -683,6 +685,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-caption-flyout"
+                    size="lg"
                     checked={general.captionSnapFlyout ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ captionSnapFlyout: checked })
@@ -722,6 +725,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-win-arrow"
+                    size="lg"
                     checked={general.winArrowSnap ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ winArrowSnap: checked })
@@ -761,6 +765,7 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-prefer-empty"
+                  size="lg"
                   checked={general.preferEmptyZones ?? true}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ preferEmptyZones: checked })
@@ -779,6 +784,7 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-pack-vacate"
+                  size="lg"
                   checked={general.packOnVacate ?? false}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ packOnVacate: checked })
@@ -806,6 +812,7 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-spatial-memory"
+                  size="lg"
                   checked={general.softSpatialMemory ?? true}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ softSpatialMemory: checked })
@@ -832,6 +839,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-start-windows"
+                    size="lg"
                     checked={general.startWithWindows ?? false}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ startWithWindows: checked })
@@ -857,6 +865,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-always-admin"
+                    size="lg"
                     checked={general.alwaysRunAsAdmin ?? false}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ alwaysRunAsAdmin: checked })
@@ -871,7 +880,7 @@ export function PreferencesDialog({
                         Anonymous usage stats
                       </FieldLabel>
                       <FieldDescription>
-                        Zero PII — turning off deletes install ID
+                        Anonymous settings only. Off deletes the install ID.
                       </FieldDescription>
                     </FieldContent>
                     <div className="flex shrink-0 items-center gap-2.5">
@@ -883,7 +892,7 @@ export function PreferencesDialog({
                               variant="outline"
                               size="xs"
                               className={cn(
-                                "h-6 gap-1 px-2 text-[11px]",
+                                "h-9 gap-1 px-2 text-[11px]",
                                 showPayload &&
                                   "border-primary/40 bg-primary/12 text-primary"
                               )}
@@ -928,6 +937,7 @@ export function PreferencesDialog({
                       </Popover>
                       <Switch
                         id="pref-telemetry"
+                        size="lg"
                         checked={telemetry.enabled}
                         onCheckedChange={(checked) =>
                           onUpdateGeneral({ telemetryEnabled: checked })
@@ -1035,7 +1045,7 @@ export function PreferencesDialog({
             })}
           </nav>
 
-          <DialogBody className="min-h-0 overflow-y-auto p-4 text-xs">
+          <DialogBody className="min-h-0 overflow-y-auto p-4 text-xs [&_[data-slot=field]]:items-center [&_[data-slot=field-content]]:gap-0.5 [&_[data-slot=field-description]]:text-[11px] [&_[data-slot=field-description]]:leading-4">
             {renderSectionContent()}
           </DialogBody>
         </div>
