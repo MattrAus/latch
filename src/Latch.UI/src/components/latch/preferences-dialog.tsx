@@ -327,7 +327,7 @@ function DragSnapTriSelect({
   )
 }
 
-const ZONE_GAP_MIN = 1
+const ZONE_GAP_MIN = 0
 const ZONE_GAP_MAX = 48
 const ZONE_GAP_DEFAULT = 6
 const ZONE_GAP_KEYBOARD_DEBOUNCE_MS = 120
@@ -339,10 +339,7 @@ function ZoneGapControl({
   value: number
   onChange: (zoneGapPx: number) => void
 }) {
-  const clamped = Math.min(ZONE_GAP_MAX, Math.max(0, Math.round(value)))
-  const [customGap, setCustomGap] = useState(
-    clamped > 0 ? clamped : ZONE_GAP_DEFAULT
-  )
+  const clamped = Math.min(ZONE_GAP_MAX, Math.max(ZONE_GAP_MIN, Math.round(value)))
   const [optimistic, setOptimistic] = useState<{
     propSnapshot: number
     value: number
@@ -351,10 +348,17 @@ function ZoneGapControl({
   const uncommittedRef = useRef<number | null>(null)
   const onChangeRef = useRef(onChange)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastGapRef = useRef(clamped > 0 ? clamped : ZONE_GAP_DEFAULT)
 
   useEffect(() => {
     onChangeRef.current = onChange
   }, [onChange])
+
+  useEffect(() => {
+    if (clamped > 0) {
+      lastGapRef.current = clamped
+    }
+  }, [clamped])
 
   const flushPending = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -375,46 +379,37 @@ function ZoneGapControl({
       ? optimistic.value
       : clamped
   const none = effectiveGap === 0
-  const sliderValue = none ? customGap : effectiveGap
+
+  const commitGap = (next: number) => {
+    const gap = Math.min(ZONE_GAP_MAX, Math.max(ZONE_GAP_MIN, Math.round(next)))
+    if (gap > 0) {
+      lastGapRef.current = gap
+    }
+    setOptimistic({ propSnapshot: clamped, value: gap })
+    uncommittedRef.current = gap
+  }
 
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        aria-pressed={none}
-        className={cn(
-          "h-7 px-2.5 text-xs",
-          none && "border-primary/40 bg-primary/12 text-primary"
-        )}
-        onClick={() => {
-          pointerActiveRef.current = false
-          if (debounceTimerRef.current !== null) {
-            clearTimeout(debounceTimerRef.current)
-            debounceTimerRef.current = null
-          }
-          uncommittedRef.current = null
-          if (effectiveGap > 0) {
-            setCustomGap(effectiveGap)
-          }
-          setOptimistic({ propSnapshot: clamped, value: 0 })
-          onChange(0)
-        }}
-      >
-        None
-      </Button>
+    <div
+      className={cn(
+        "inline-flex h-7 shrink-0 items-center gap-2 rounded-[4px] border px-2 shadow-xs",
+        none
+          ? "border-border bg-background dark:border-input dark:bg-input/30"
+          : "border-primary/40 bg-primary/12"
+      )}
+    >
       <input
         type="range"
         min={ZONE_GAP_MIN}
         max={ZONE_GAP_MAX}
         step={1}
-        value={sliderValue}
+        value={effectiveGap}
         aria-label="Zone gap in pixels"
-        className={cn(
-          "h-1.5 w-28 cursor-pointer accent-primary",
-          none && "opacity-45"
-        )}
+        aria-valuemin={ZONE_GAP_MIN}
+        aria-valuemax={ZONE_GAP_MAX}
+        aria-valuenow={effectiveGap}
+        aria-valuetext={none ? "None" : `${effectiveGap} px`}
+        className="h-1.5 w-28 cursor-pointer accent-primary"
         onPointerDown={() => {
           pointerActiveRef.current = true
         }}
@@ -431,10 +426,7 @@ function ZoneGapControl({
           flushPending()
         }}
         onChange={(event) => {
-          const next = Number(event.target.value)
-          setCustomGap(next)
-          setOptimistic({ propSnapshot: clamped, value: next })
-          uncommittedRef.current = next
+          commitGap(Number(event.target.value))
           if (!pointerActiveRef.current) {
             if (debounceTimerRef.current !== null) {
               clearTimeout(debounceTimerRef.current)
@@ -450,16 +442,27 @@ function ZoneGapControl({
           }
         }}
       />
-      <span
+      <button
+        type="button"
         className={cn(
-          "inline-flex h-7 min-w-14 items-center justify-center rounded-[4px] border px-2 font-mono text-xs font-semibold tabular-nums",
-          none
-            ? "border-border/70 bg-muted/40 text-muted-foreground"
-            : "border-primary/40 bg-primary/15 text-primary"
+          "min-w-12 text-right font-mono text-xs font-semibold tabular-nums",
+          none ? "text-muted-foreground" : "text-primary"
         )}
+        aria-label={none ? "Restore last zone gap" : "Set zone gap to none"}
+        onClick={() => {
+          pointerActiveRef.current = false
+          if (debounceTimerRef.current !== null) {
+            clearTimeout(debounceTimerRef.current)
+            debounceTimerRef.current = null
+          }
+          const next = none ? lastGapRef.current : 0
+          uncommittedRef.current = null
+          setOptimistic({ propSnapshot: clamped, value: next })
+          onChange(next)
+        }}
       >
-        {none ? "0 px" : `${effectiveGap} px`}
-      </span>
+        {none ? "None" : `${effectiveGap} px`}
+      </button>
     </div>
   )
 }
