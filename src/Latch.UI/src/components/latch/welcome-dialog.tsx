@@ -1,12 +1,9 @@
 import { useMemo, useState } from "react"
 import {
-  ActivityIcon,
   ArrowLeftIcon,
   CheckIcon,
   CodeXmlIcon,
   CopyIcon,
-  PowerIcon,
-  ShieldCheckIcon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -17,6 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 
 interface WelcomeDialogProps {
@@ -137,7 +141,7 @@ export function WelcomeDialog({
   onComplete,
 }: WelcomeDialogProps) {
   const [alwaysRunAsAdmin, setAlwaysRunAsAdmin] = useState(false)
-  const [startWithWindows, setStartWithWindows] = useState(true)
+  const [startWithWindows, setStartWithWindows] = useState(false)
   const [telemetryEnabled, setTelemetryEnabled] = useState(false)
   const [inspectingPayload, setInspectingPayload] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -174,7 +178,7 @@ export function WelcomeDialog({
     <Dialog
       open={open}
       onOpenChange={() => {
-        // Explicit confirmation via Get Started saves consent & elevation intentionally.
+        // Explicit confirmation via Get Started saves consent and elevation intentionally.
       }}
     >
       <DialogContent
@@ -198,7 +202,7 @@ export function WelcomeDialog({
                 </span>
               </div>
               <DialogDescription className="text-xs">
-                One-time setup — change any of these anytime in Preferences.
+                Hold Shift while dragging, or press Win+Arrow, to snap a window.
               </DialogDescription>
             </div>
           </div>
@@ -219,13 +223,13 @@ export function WelcomeDialog({
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="payload-telemetry-toggle"
-                  className="cursor-pointer text-[11px] text-muted-foreground"
+                  className="cursor-pointer text-xs text-muted-foreground"
                 >
-                  Share stats
+                  Anonymous usage stats
                 </label>
                 <Switch
                   id="payload-telemetry-toggle"
-                  size="sm"
+                  size="md"
                   checked={telemetryEnabled}
                   onCheckedChange={setTelemetryEnabled}
                 />
@@ -234,7 +238,7 @@ export function WelcomeDialog({
                   variant="outline"
                   size="xs"
                   onClick={handleCopyJson}
-                  className="gap-1"
+                  className="h-8 gap-1 px-2 text-[11px]"
                 >
                   {copied ? (
                     <CheckIcon className="size-3 text-emerald-500" />
@@ -305,103 +309,89 @@ export function WelcomeDialog({
               <div>{"}"}</div>
             </div>
 
-            <p className="text-[11px] text-muted-foreground">
-              Zero PII — never includes window titles, app/<code className="font-mono">.exe</code>{" "}
-              names, paths, usernames, or IP addresses. Turning off deletes your
-              install ID.
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Anonymous settings only. Payloads never include window titles, app
+              names, paths, usernames, or IP addresses. Off deletes the install ID.
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
-              <div className="flex min-w-0 items-start gap-2.5">
-                <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <label
-                      htmlFor="welcome-admin"
-                      className="cursor-pointer text-xs font-medium text-foreground"
-                    >
-                      Run as Administrator
-                    </label>
-                    <span className="rounded-full border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
-                      Recommended for games
-                    </span>
-                  </div>
-                  <p className="text-[11px] leading-snug text-muted-foreground">
-                    Needed to snap or force borderless windows on elevated games.{" "}
-                    {isElevated
-                      ? "Already elevated."
-                      : alwaysRunAsAdmin
-                        ? "Prompts UAC once on continue."
-                        : "Off for standard apps only."}
-                  </p>
-                </div>
-              </div>
-              <Switch
-                id="welcome-admin"
-                size="sm"
-                checked={alwaysRunAsAdmin}
-                onCheckedChange={setAlwaysRunAsAdmin}
-              />
-            </div>
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Choose these once. You can change them later in Preferences.
+            </p>
+            <section className="rounded-lg border bg-muted/20 p-3.5 text-xs [&_[data-slot=field]]:items-center [&_[data-slot=field-content]]:gap-0.5 [&_[data-slot=field-description]]:text-[11px] [&_[data-slot=field-description]]:leading-4">
+              <FieldGroup className="gap-3">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <div className="flex items-center gap-1.5">
+                      <FieldLabel htmlFor="welcome-admin">
+                        Always run as Admin
+                      </FieldLabel>
+                      {isElevated ? (
+                        <span className="rounded-full border border-primary/25 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+                          Active
+                        </span>
+                      ) : null}
+                    </div>
+                    <FieldDescription className="whitespace-nowrap">
+                      Snap and force borderless on elevated games
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="welcome-admin"
+                    size="md"
+                    checked={alwaysRunAsAdmin}
+                    onCheckedChange={setAlwaysRunAsAdmin}
+                  />
+                </Field>
 
-            <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
-              <div className="flex min-w-0 items-start gap-2.5">
-                <PowerIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 space-y-0.5">
-                  <label
-                    htmlFor="welcome-startup"
-                    className="cursor-pointer text-xs font-medium text-foreground"
-                  >
-                    Start Latch with Windows
-                  </label>
-                  <p className="text-[11px] leading-snug text-muted-foreground">
-                    Starts quietly in the tray at sign-in (no login UAC prompt
-                    when Admin is enabled).
-                  </p>
-                </div>
-              </div>
-              <Switch
-                id="welcome-startup"
-                size="sm"
-                checked={startWithWindows}
-                onCheckedChange={setStartWithWindows}
-              />
-            </div>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="welcome-startup">
+                      Start with Windows
+                    </FieldLabel>
+                    <FieldDescription className="whitespace-nowrap">
+                      Launch quietly in tray at sign-in
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="welcome-startup"
+                    size="md"
+                    checked={startWithWindows}
+                    onCheckedChange={setStartWithWindows}
+                  />
+                </Field>
 
-            <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
-              <div className="flex min-w-0 items-start gap-2.5">
-                <ActivityIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label
-                      htmlFor="welcome-telemetry"
-                      className="cursor-pointer text-xs font-medium text-foreground"
-                    >
-                      Share anonymous usage stats
-                    </label>
-                    <button
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="welcome-telemetry">
+                      Anonymous usage stats
+                    </FieldLabel>
+                    <FieldDescription className="whitespace-nowrap">
+                      Anonymous settings only. Off deletes the install ID.
+                    </FieldDescription>
+                  </FieldContent>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-8 gap-1 px-2 text-[11px]"
                       onClick={() => setInspectingPayload(true)}
-                      className="inline-flex items-center gap-1 rounded border border-border/80 bg-background/60 px-1.5 py-px text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
                     >
-                      <CodeXmlIcon className="size-2.5 text-primary" />
+                      <CodeXmlIcon className="size-3 text-primary" />
                       Inspect payload
-                    </button>
+                    </Button>
+                    <Switch
+                      id="welcome-telemetry"
+                      size="md"
+                      checked={telemetryEnabled}
+                      onCheckedChange={setTelemetryEnabled}
+                    />
                   </div>
-                  <p className="text-[11px] leading-snug text-muted-foreground">
-                    Off until you turn this on. Nothing is sent before Get Started.
-                  </p>
-                </div>
-              </div>
-              <Switch
-                id="welcome-telemetry"
-                size="sm"
-                checked={telemetryEnabled}
-                onCheckedChange={setTelemetryEnabled}
-              />
-            </div>
+                </Field>
+              </FieldGroup>
+            </section>
           </div>
         )}
 
@@ -417,7 +407,7 @@ export function WelcomeDialog({
             }
           >
             {alwaysRunAsAdmin && !isElevated
-              ? "Get Started & Elevate"
+              ? "Get Started as Admin"
               : "Get Started"}
           </Button>
         </DialogFooter>

@@ -183,6 +183,13 @@ public partial class App : System.Windows.Application
         }
 
         _services.StartUi(main);
+        if (e.Args.Contains(
+                StartupElevationService.FlashLayoutsAfterSetupArg,
+                StringComparer.OrdinalIgnoreCase))
+        {
+            _services.Controller.FlashActiveLayouts();
+        }
+
         _ = _services.Telemetry.RecordStartupOrTransitionAsync();
         _ = main.RunStartupUpdateCheckAsync();
 

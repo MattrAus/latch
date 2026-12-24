@@ -14,7 +14,7 @@ Nothing in those files, logs, or the live preview is uploaded by Latch.
 
 ## Anonymous usage stats (opt-in)
 
-Telemetry is **off until you finish first-run setup** and only runs if you enable **Share anonymous usage stats**.
+Telemetry is **off until you finish first-run setup** and only runs if you enable **Anonymous usage stats**.
 
 When enabled, Latch periodically POSTs a small JSON payload to:
 

@@ -19,6 +19,7 @@ public sealed class StartupElevationService
     private const string ScheduledTaskName = "LatchStartup";
     public const string MinimizedArg = "--minimized";
     public const string ElevatedRelaunchArg = "--elevated-relaunch";
+    public const string FlashLayoutsAfterSetupArg = "--flash-layouts-after-setup";
 
     public bool IsElevated => Elevation.IsCurrentProcessElevated();
 

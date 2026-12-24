@@ -1055,7 +1055,8 @@ public sealed class WebUiBridge
                     if (alwaysAdmin && !_services.StartupElevation.IsElevated)
                     {
                         (WpfApplication.Current as App)?.ReleaseSingleInstanceLock();
-                        if (_services.StartupElevation.TryStartElevatedInstance())
+                        if (_services.StartupElevation.TryStartElevatedInstance(
+                                [StartupElevationService.FlashLayoutsAfterSetupArg]))
                         {
                             WpfApplication.Current?.Dispatcher.BeginInvoke(() =>
                             {
@@ -1069,12 +1070,14 @@ public sealed class WebUiBridge
                         _services.StartupElevation.ApplyStartupRegistration(startWithWin, alwaysRunAsAdmin: false, out _);
                         PushToast(
                             "warning",
-                            "Administrator prompt cancelled — kept standard mode. You can enable Admin anytime in Preferences.");
+                            "Administrator prompt cancelled. Latch stayed in standard mode. You can enable Admin anytime in Preferences.");
+                        _services.Controller.FlashActiveLayouts();
                         PushState();
                         break;
                     }
 
-                    SetStatus("Setup saved — hold Shift while dragging or press Win+Arrow to snap.", "success");
+                    _services.Controller.FlashActiveLayouts();
+                    SetStatus("Setup saved. Hold Shift while dragging, or press Win+Arrow, to snap.", "success");
                     break;
                 }
 
@@ -1213,7 +1216,7 @@ public sealed class WebUiBridge
 
                         _services.Config.UpdateGeneral(g => g.AlwaysRunAsAdmin = false);
                         _services.StartupElevation.ApplyStartupRegistration(startWithWin, alwaysRunAsAdmin: false, out _);
-                        PushToast("warning", "Administrator prompt cancelled — kept standard mode.");
+                        PushToast("warning", "Administrator prompt cancelled. Latch stayed in standard mode.");
                         PushState();
                         break;
                     }
