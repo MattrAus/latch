@@ -955,7 +955,10 @@ export function PreferencesDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[680px]" showCloseButton>
+      <DialogContent
+        className="h-[min(32rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[680px]"
+        showCloseButton
+      >
         <DialogHeader className="border-b border-border/60 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted/60 text-primary">
@@ -963,14 +966,14 @@ export function PreferencesDialog({
             </div>
             <div className="min-w-0 space-y-0.5">
               <DialogTitle className="text-base">Preferences</DialogTitle>
-              <DialogDescription className="text-xs">
+              <DialogDescription className="min-h-4 truncate text-xs">
                 {activeSectionMeta.description}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[180px_1fr]">
           <nav
             aria-label="Preference categories"
             className="flex flex-row gap-1 border-b border-border/60 bg-muted/15 p-2 sm:flex-col sm:border-r sm:border-b-0 sm:p-2.5"
@@ -1002,7 +1005,7 @@ export function PreferencesDialog({
             })}
           </nav>
 
-          <DialogBody className="max-h-[min(72vh,520px)] overflow-y-auto p-4 text-xs">
+          <DialogBody className="min-h-0 overflow-y-auto p-4 text-xs">
             {renderSectionContent()}
           </DialogBody>
         </div>

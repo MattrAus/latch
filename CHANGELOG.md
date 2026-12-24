@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **.NET 10 LTS** — Latch now targets .NET 10 so self-contained installers ship a supported runtime. .NET 9 reached end of support on 10 Nov 2026.
 - **Docs and issue forms** — Support, install, privacy, and README notes match the current About, Preferences, and shortcut labels. Bug reports keep the `version`, `windows`, `privilege`, and `monitors` fields that Latch pre-fills.
 - **Public-release notes** — README no longer claims anti-cheat certification. Install docs mention WebView2 on Windows 10. Privacy notes cover the live desktop preview, public bug reports, Cloudflare edge IPs, and telemetry deletion.
+- **Preferences size** — The Preferences dialog keeps one height across Snapping, Zone Behavior, and System & Privacy.
 
 ## [0.1.4] - 2026-12-23
 
