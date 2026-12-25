@@ -985,7 +985,6 @@ export function App() {
             checkOnStartup,
           })
         }}
-        onOpenLogsFolder={() => sendCommand({ type: "openLogsFolder" })}
       />
 
       <ReleaseNotesDialog

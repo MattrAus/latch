@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -11,13 +11,13 @@
     <ApplicationIcon>Assets\Latch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>0.1.4</Version>
-    <InformationalVersion>0.1.4</InformationalVersion>
+    <Version>1.0.0</Version>
+    <InformationalVersion>1.0.0</InformationalVersion>
     <Product>Latch</Product>
     <Company>MattrAus</Company>
     <Authors>MattrAus</Authors>
     <Copyright>Copyright © 2026 MattrAus</Copyright>
-    <Description>Ultrawide window zones, aspect-locked layouts, and anti-cheat-safe borderless game pinning for Windows.</Description>
+    <Description>Ultrawide window zones, aspect-locked layouts, and no-injection borderless game pinning for Windows.</Description>
     <AssemblyName>Latch</AssemblyName>
     <StartupObject>Latch.App.App</StartupObject>
     <LatchTelemetryUrl Condition="'$(LatchTelemetryUrl)' == ''">https://latch-telemetry.mtr.gg/v1/event</LatchTelemetryUrl>

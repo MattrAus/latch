@@ -479,6 +479,63 @@ async function handleIngest(request: Request, env: AppEnv): Promise<Response> {
   return jsonResponse({ ok: true }, 202)
 }
 
+async function handleForget(request: Request, env: AppEnv): Promise<Response> {
+  const headerCheck = hasExpectedLatchHeaders(request)
+  if (!headerCheck.ok) {
+    return jsonResponse({ error: headerCheck.error }, headerCheck.status)
+  }
+
+  if (!env.INGEST_TOKEN) {
+    return jsonResponse({ error: "ingest_token_not_configured" }, 503)
+  }
+
+  const presented = request.headers.get("x-latch-ingest-token") ?? ""
+  if (!(await verifySecretConstantTime(presented, env.INGEST_TOKEN))) {
+    return jsonResponse({ error: "unauthorized" }, 401)
+  }
+
+  const clientHash = await deriveEphemeralClientHash(request, env)
+  if (env.INGEST_LIMITER) {
+    const edgeDecision = await env.INGEST_LIMITER.limit({ key: clientHash })
+    if (!edgeDecision.success) {
+      return jsonResponse({ error: "rate_limited" }, 429)
+    }
+  }
+
+  if (!checkInMemoryPreParseRateLimit(clientHash, Date.now())) {
+    return jsonResponse({ error: "rate_limited" }, 429)
+  }
+
+  const bodyResult = await readBoundedText(request, MAX_BODY_BYTES)
+  if (!bodyResult.ok) {
+    return jsonResponse({ error: bodyResult.error }, bodyResult.status)
+  }
+
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(bodyResult.text)
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400)
+  }
+
+  const installId =
+    parsedJson && typeof parsedJson === "object" && "installId" in parsedJson
+      ? (parsedJson as { installId?: unknown }).installId
+      : null
+  if (typeof installId !== "string" || !UUID_RE.test(installId)) {
+    return jsonResponse({ error: "invalid_payload" }, 400)
+  }
+
+  const normalizedId = installId.toLowerCase()
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM events WHERE install_id = ?`).bind(normalizedId),
+    env.DB.prepare(`DELETE FROM installs WHERE install_id = ?`).bind(normalizedId),
+  ])
+
+  logJson("info", "telemetry_forgotten")
+  return jsonResponse({ ok: true }, 202)
+}
+
 async function handleStats(request: Request, env: AppEnv): Promise<Response> {
   if (env.STATS_LIMITER) {
     const clientHash = await deriveEphemeralClientHash(request, env)
@@ -552,6 +609,8 @@ export default {
           return jsonResponse({ ok: true })
         case "POST /v1/event":
           return await handleIngest(request, env)
+        case "POST /v1/forget":
+          return await handleForget(request, env)
         case "GET /v1/stats":
           return await handleStats(request, env)
         default:

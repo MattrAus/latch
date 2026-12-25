@@ -26,6 +26,16 @@ public class SecurityPolicyTests
     }
 
     [Fact]
+    public void TelemetryEndpoint_AllowsForgetSiblingOfBuiltinOrLoopback()
+    {
+        Assert.Equal("https://latch-telemetry.mtr.gg/v1/forget", TelemetryEndpointPolicy.ForgetUrlFromEventUrl(DefaultUrl));
+        Assert.True(TelemetryEndpointPolicy.IsAllowedForget("https://latch-telemetry.mtr.gg/v1/forget", DefaultUrl));
+        Assert.True(TelemetryEndpointPolicy.IsAllowedForget("http://127.0.0.1:8787/v1/forget", DefaultUrl));
+        Assert.False(TelemetryEndpointPolicy.IsAllowedForget("https://203.0.113.10/v1/forget", DefaultUrl));
+        Assert.True(TelemetryEndpointPolicy.ShouldSendIngestToken("https://latch-telemetry.mtr.gg/v1/forget", "https://latch-telemetry.mtr.gg/v1/forget"));
+    }
+
+    [Fact]
     public void PrivilegedDigest_ChangesWhenARuleChanges()
     {
         var config = new LatchConfig

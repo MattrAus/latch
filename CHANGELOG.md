@@ -6,8 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-25
+
+### Added
+- **Security contact** — [`SECURITY.md`](SECURITY.md) points vulnerability reports at GitHub private advisories instead of public issues.
+- **Third-party notices** — [`NOTICE.md`](NOTICE.md) lists the runtime, installer, WebView2, and studio UI licenses shipped with Latch.
+- **Telemetry forget** — Turning anonymous stats off asks the Worker to delete that install’s stored rows.
+
 ### Changed
+- **.NET 10 LTS** — Latch now targets .NET 10 so self-contained installers ship a supported runtime. .NET 9 reached end of support on 10 Nov 2026.
 - **Docs and issue forms** — Support, install, privacy, and README notes match the current About, Preferences, and shortcut labels. Bug reports keep the `version`, `windows`, `privilege`, and `monitors` fields that Latch pre-fills.
+- **Public-release notes** — README no longer claims anti-cheat certification. Install docs mention WebView2 on Windows 10. Privacy notes cover the live desktop preview, public bug reports, Cloudflare edge IPs, and telemetry deletion.
+- **Preferences size** — The Preferences dialog keeps one height across Snapping, Zone Behavior, and System & Privacy.
+- **Zone gap control** — None stays a separate button. Gap is a matching-height button whose fill, from the left edge to the slider pipe, matches the gap Latch will apply. None hides the pipe and dims the slider.
+- **Preferences toggles** — Snapping, zone, and system switches use the default size so they are easier to hit.
+- **Preferences rows** — Labels and descriptions sit closer, descriptions are slightly smaller, and toggles plus gap controls are larger than the original compact size without matching the full text-block height. Anonymous stats copy no longer uses an em dash.
+- **First-run setup** — Welcome uses the same labels, descriptions, and middle-size toggles as Preferences. Start with Windows stays off until you turn it on. The snap hint is on the welcome card. Zone layouts flash after setup finishes, not while the welcome dialog is open.
+- **Logs** — Preferences is the only place that opens the logs folder. About Latch no longer has a second Logs button.
 
 ## [0.1.4] - 2026-12-23
 

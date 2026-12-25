@@ -327,7 +327,7 @@ function DragSnapTriSelect({
   )
 }
 
-const ZONE_GAP_MIN = 1
+const ZONE_GAP_MIN = 0
 const ZONE_GAP_MAX = 48
 const ZONE_GAP_DEFAULT = 6
 const ZONE_GAP_KEYBOARD_DEBOUNCE_MS = 120
@@ -339,10 +339,7 @@ function ZoneGapControl({
   value: number
   onChange: (zoneGapPx: number) => void
 }) {
-  const clamped = Math.min(ZONE_GAP_MAX, Math.max(0, Math.round(value)))
-  const [customGap, setCustomGap] = useState(
-    clamped > 0 ? clamped : ZONE_GAP_DEFAULT
-  )
+  const clamped = Math.min(ZONE_GAP_MAX, Math.max(ZONE_GAP_MIN, Math.round(value)))
   const [optimistic, setOptimistic] = useState<{
     propSnapshot: number
     value: number
@@ -351,10 +348,17 @@ function ZoneGapControl({
   const uncommittedRef = useRef<number | null>(null)
   const onChangeRef = useRef(onChange)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastGapRef = useRef(clamped > 0 ? clamped : ZONE_GAP_DEFAULT)
 
   useEffect(() => {
     onChangeRef.current = onChange
   }, [onChange])
+
+  useEffect(() => {
+    if (clamped > 0) {
+      lastGapRef.current = clamped
+    }
+  }, [clamped])
 
   const flushPending = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -375,7 +379,15 @@ function ZoneGapControl({
       ? optimistic.value
       : clamped
   const none = effectiveGap === 0
-  const sliderValue = none ? customGap : effectiveGap
+
+  const commitGap = (next: number) => {
+    const gap = Math.min(ZONE_GAP_MAX, Math.max(ZONE_GAP_MIN, Math.round(next)))
+    if (gap > 0) {
+      lastGapRef.current = gap
+    }
+    setOptimistic({ propSnapshot: clamped, value: gap })
+    uncommittedRef.current = gap
+  }
 
   return (
     <div className="flex shrink-0 items-center gap-2">
@@ -385,7 +397,7 @@ function ZoneGapControl({
         size="xs"
         aria-pressed={none}
         className={cn(
-          "h-7 px-2.5 text-xs",
+          "h-8 px-2.5 text-xs",
           none && "border-primary/40 bg-primary/12 text-primary"
         )}
         onClick={() => {
@@ -395,71 +407,99 @@ function ZoneGapControl({
             debounceTimerRef.current = null
           }
           uncommittedRef.current = null
-          if (effectiveGap > 0) {
-            setCustomGap(effectiveGap)
-          }
-          setOptimistic({ propSnapshot: clamped, value: 0 })
-          onChange(0)
+          const next = none ? lastGapRef.current : 0
+          setOptimistic({ propSnapshot: clamped, value: next })
+          onChange(next)
         }}
       >
         None
       </Button>
-      <input
-        type="range"
-        min={ZONE_GAP_MIN}
-        max={ZONE_GAP_MAX}
-        step={1}
-        value={sliderValue}
-        aria-label="Zone gap in pixels"
+      <div
         className={cn(
-          "h-1.5 w-28 cursor-pointer accent-primary",
-          none && "opacity-45"
-        )}
-        onPointerDown={() => {
-          pointerActiveRef.current = true
-        }}
-        onPointerUp={() => {
-          pointerActiveRef.current = false
-          flushPending()
-        }}
-        onPointerCancel={() => {
-          pointerActiveRef.current = false
-          flushPending()
-        }}
-        onBlur={() => {
-          pointerActiveRef.current = false
-          flushPending()
-        }}
-        onChange={(event) => {
-          const next = Number(event.target.value)
-          setCustomGap(next)
-          setOptimistic({ propSnapshot: clamped, value: next })
-          uncommittedRef.current = next
-          if (!pointerActiveRef.current) {
-            if (debounceTimerRef.current !== null) {
-              clearTimeout(debounceTimerRef.current)
-            }
-            debounceTimerRef.current = setTimeout(() => {
-              debounceTimerRef.current = null
-              if (uncommittedRef.current !== null) {
-                const pending = uncommittedRef.current
-                uncommittedRef.current = null
-                onChangeRef.current(pending)
-              }
-            }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
-          }
-        }}
-      />
-      <span
-        className={cn(
-          "inline-flex h-7 min-w-14 items-center justify-center rounded-[4px] border px-2 font-mono text-xs font-semibold tabular-nums",
+          "inline-flex h-8 items-stretch overflow-hidden rounded-[4px] border shadow-xs",
           none
-            ? "border-border/70 bg-muted/40 text-muted-foreground"
-            : "border-primary/40 bg-primary/15 text-primary"
+            ? "border-border/70 bg-muted/30 opacity-45 dark:border-input/70"
+            : "border-primary/40 bg-primary/12"
         )}
       >
-        {none ? "0 px" : `${effectiveGap} px`}
-      </span>
+        <div className="relative h-8 w-28">
+          <div
+            aria-hidden="true"
+            className={cn(
+              "absolute inset-0",
+              none ? "bg-muted-foreground/15" : "bg-muted-foreground/25"
+            )}
+          />
+          <div
+            aria-hidden="true"
+            data-zone-gap-fill=""
+            className="absolute inset-y-0 left-0 bg-primary/55"
+            style={{ width: `${(effectiveGap / ZONE_GAP_MAX) * 100}%` }}
+          />
+          {none ? null : (
+            <div
+              aria-hidden="true"
+              data-zone-gap-pipe=""
+              className="absolute top-0 h-full w-0.5 bg-primary"
+              style={{
+                left: `calc(${(effectiveGap / ZONE_GAP_MAX) * 100}% - ${(effectiveGap / ZONE_GAP_MAX) * 2}px)`,
+              }}
+            />
+          )}
+          <input
+            type="range"
+            min={ZONE_GAP_MIN}
+            max={ZONE_GAP_MAX}
+            step={1}
+            value={effectiveGap}
+            aria-label="Zone gap in pixels"
+            aria-valuemin={ZONE_GAP_MIN}
+            aria-valuemax={ZONE_GAP_MAX}
+            aria-valuenow={effectiveGap}
+            aria-valuetext={none ? "None" : `${effectiveGap} px`}
+            className="absolute inset-0 z-10 h-8 w-28 cursor-pointer opacity-0"
+            onPointerDown={() => {
+              pointerActiveRef.current = true
+            }}
+            onPointerUp={() => {
+              pointerActiveRef.current = false
+              flushPending()
+            }}
+            onPointerCancel={() => {
+              pointerActiveRef.current = false
+              flushPending()
+            }}
+            onBlur={() => {
+              pointerActiveRef.current = false
+              flushPending()
+            }}
+            onChange={(event) => {
+              commitGap(Number(event.target.value))
+              if (!pointerActiveRef.current) {
+                if (debounceTimerRef.current !== null) {
+                  clearTimeout(debounceTimerRef.current)
+                }
+                debounceTimerRef.current = setTimeout(() => {
+                  debounceTimerRef.current = null
+                  if (uncommittedRef.current !== null) {
+                    const pending = uncommittedRef.current
+                    uncommittedRef.current = null
+                    onChangeRef.current(pending)
+                  }
+                }, ZONE_GAP_KEYBOARD_DEBOUNCE_MS)
+              }
+            }}
+          />
+        </div>
+        <span
+          className={cn(
+            "flex min-w-12 items-center justify-end px-2 font-mono text-xs font-semibold tabular-nums",
+            none ? "text-muted-foreground" : "text-primary"
+          )}
+        >
+          {none ? "0 px" : `${effectiveGap} px`}
+        </span>
+      </div>
     </div>
   )
 }
@@ -600,7 +640,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-smooth-snap"
-                    size="sm"
+                    size="md"
                     checked={general.animateWindowSnap ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ animateWindowSnap: checked })
@@ -626,7 +666,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-max-snap"
-                    size="sm"
+                    size="md"
                     checked={general.snapOnMaximize}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ snapOnMaximize: checked })
@@ -645,7 +685,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-caption-flyout"
-                    size="sm"
+                    size="md"
                     checked={general.captionSnapFlyout ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ captionSnapFlyout: checked })
@@ -685,7 +725,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-win-arrow"
-                    size="sm"
+                    size="md"
                     checked={general.winArrowSnap ?? true}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ winArrowSnap: checked })
@@ -704,7 +744,7 @@ export function PreferencesDialog({
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel>Zone gap</FieldLabel>
-                  <FieldDescription>
+                  <FieldDescription className="whitespace-nowrap">
                     Space between snapped zones
                   </FieldDescription>
                 </FieldContent>
@@ -725,7 +765,7 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-prefer-empty"
-                  size="sm"
+                  size="md"
                   checked={general.preferEmptyZones ?? true}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ preferEmptyZones: checked })
@@ -744,7 +784,7 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-pack-vacate"
-                  size="sm"
+                  size="md"
                   checked={general.packOnVacate ?? false}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ packOnVacate: checked })
@@ -772,7 +812,7 @@ export function PreferencesDialog({
                 </FieldContent>
                 <Switch
                   id="pref-spatial-memory"
-                  size="sm"
+                  size="md"
                   checked={general.softSpatialMemory ?? true}
                   onCheckedChange={(checked) =>
                     onUpdateGeneral({ softSpatialMemory: checked })
@@ -799,7 +839,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-start-windows"
-                    size="sm"
+                    size="md"
                     checked={general.startWithWindows ?? false}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ startWithWindows: checked })
@@ -825,7 +865,7 @@ export function PreferencesDialog({
                   </FieldContent>
                   <Switch
                     id="pref-always-admin"
-                    size="sm"
+                    size="md"
                     checked={general.alwaysRunAsAdmin ?? false}
                     onCheckedChange={(checked) =>
                       onUpdateGeneral({ alwaysRunAsAdmin: checked })
@@ -840,7 +880,7 @@ export function PreferencesDialog({
                         Anonymous usage stats
                       </FieldLabel>
                       <FieldDescription>
-                        Zero PII — turning off deletes install ID
+                        Anonymous settings only. Off deletes the install ID.
                       </FieldDescription>
                     </FieldContent>
                     <div className="flex shrink-0 items-center gap-2.5">
@@ -852,7 +892,7 @@ export function PreferencesDialog({
                               variant="outline"
                               size="xs"
                               className={cn(
-                                "h-6 gap-1 px-2 text-[11px]",
+                                "h-8 gap-1 px-2 text-[11px]",
                                 showPayload &&
                                   "border-primary/40 bg-primary/12 text-primary"
                               )}
@@ -897,7 +937,7 @@ export function PreferencesDialog({
                       </Popover>
                       <Switch
                         id="pref-telemetry"
-                        size="sm"
+                        size="md"
                         checked={telemetry.enabled}
                         onCheckedChange={(checked) =>
                           onUpdateGeneral({ telemetryEnabled: checked })
@@ -955,7 +995,10 @@ export function PreferencesDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[680px]" showCloseButton>
+      <DialogContent
+        className="h-[min(32rem,calc(100dvh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[680px]"
+        showCloseButton
+      >
         <DialogHeader className="border-b border-border/60 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted/60 text-primary">
@@ -963,14 +1006,14 @@ export function PreferencesDialog({
             </div>
             <div className="min-w-0 space-y-0.5">
               <DialogTitle className="text-base">Preferences</DialogTitle>
-              <DialogDescription className="text-xs">
+              <DialogDescription className="min-h-4 truncate text-xs">
                 {activeSectionMeta.description}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[180px_1fr]">
           <nav
             aria-label="Preference categories"
             className="flex flex-row gap-1 border-b border-border/60 bg-muted/15 p-2 sm:flex-col sm:border-r sm:border-b-0 sm:p-2.5"
@@ -1002,7 +1045,7 @@ export function PreferencesDialog({
             })}
           </nav>
 
-          <DialogBody className="max-h-[min(72vh,520px)] overflow-y-auto p-4 text-xs">
+          <DialogBody className="min-h-0 overflow-y-auto p-4 text-xs [&_[data-slot=field]]:items-center [&_[data-slot=field-content]]:gap-0.5 [&_[data-slot=field-description]]:text-[11px] [&_[data-slot=field-description]]:leading-4">
             {renderSectionContent()}
           </DialogBody>
         </div>

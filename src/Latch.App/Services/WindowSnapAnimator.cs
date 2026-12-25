@@ -8,7 +8,7 @@ using WpfApplication = System.Windows.Application;
 namespace Latch.App.Services;
 
 /// <summary>
-/// Out-of-process, anti-cheat-safe window geometry interpolator.
+/// Out-of-process window geometry interpolator. No injection; same class of Win32 window management as FancyZones.
 /// Drives ~135ms quartic ease-out frames via SWP_ASYNCWINDOWPOS on the UI thread,
 /// finishing with an authoritative DWM-compensated synchronous SetWindowPos frame.
 /// </summary>

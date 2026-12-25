@@ -28,22 +28,25 @@ Release installers are **not Authenticode-signed**. Windows SmartScreen / Defend
 1. Download **`Latch-win-Setup.exe`** from the latest GitHub Release.
 2. If SmartScreen appears, use **More info → Run anyway** when you trust the source.
 3. Latch installs per-user under `%LocalAppData%\Latch` and launches automatically.
-4. Installed builds check GitHub Releases and never ask for a token. While the repository is private, About Latch reports that updates are not public yet.
-5. Uninstall removes the app, startup entry, and WebView2 cache (`%LocalAppData%\Latch\WebView2`). Layouts and rules stay in `%AppData%\Latch` so a reinstall can reuse them. Auto-update never deletes `config.json`. For a full reset after uninstall, delete `%AppData%\Latch` or run `Latch.exe --purge-user-data`.
+4. The studio window needs the **Microsoft Edge WebView2 Runtime**. Windows 11 usually includes it. On Windows 10, install the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Latch cannot start the UI.
+5. Installed builds check GitHub Releases and never ask for a token. While the repository is private, About Latch reports that updates are not public yet.
+6. Uninstall removes the app, startup entry, and WebView2 cache (`%LocalAppData%\Latch\WebView2`). Layouts and rules stay in `%AppData%\Latch` so a reinstall can reuse them. Auto-update never deletes `config.json`. For a full reset after uninstall, delete `%AppData%\Latch` or run `Latch.exe --purge-user-data`.
 
 Games: set **Borderless Windowed**. Exclusive fullscreen cannot be snapped. If the game runs as Administrator, run Latch as Administrator too.
 
-Privacy overview: [`PRIVACY.md`](PRIVACY.md). License: [MIT](../LICENSE).
+Known limits: exclusive fullscreen, some anti-cheat titles, FancyZones/PowerToys snap conflicts, ARM64, and mixed-DPI quirks. See the README **Known limits** section.
+
+Privacy overview: [`PRIVACY.md`](PRIVACY.md). License: [MIT](../LICENSE). Security reports: [`SECURITY.md`](../SECURITY.md).
 
 ## Cutting a release (CI)
 
 Version for a release tag is taken from the **git tag** (`v0.1.0` → `0.1.0`). Keep `Version` in `Latch.App.csproj` aligned for local dev; tags drive production builds.
 
-**Pre-release:** tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Normal version tags, including `0.x` (e.g. `v0.1.4`), are published as full GitHub releases and marked latest so they appear on the repository homepage. `v0.1.4` itself was published as a pre-release because that tag was cut before this workflow change.
+**Pre-release:** tags containing `alpha`, `beta`, or `rc` are published as GitHub **pre-releases**. Normal version tags, including `v1.0.0`, are published as full GitHub releases and marked latest so they appear on the repository homepage. `v0.1.4` itself was published as a pre-release because that tag was cut before this workflow change.
 
 ```bash
-git tag v0.1.4
-git push origin v0.1.4
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 The **Release** workflow will:
@@ -58,8 +61,8 @@ Download the **Setup** asset from the release page for a clean install test.
 ## Local packaging (no upload)
 
 ```powershell
-.\build\package-release.ps1 -Version 0.1.4
-# Or omit -Version to use the csproj / script default while Latch is pre-1.0.
+.\build\package-release.ps1 -Version 1.0.0
+# Or omit -Version to use the csproj / script default.
 ```
 
 Run `Releases\*-Setup.exe` to install. In-app updates only work from an installed Velopack build, not from `dotnet run`.
@@ -83,7 +86,7 @@ For **Debug** builds only, maintainers can exercise private or pre-release GitHu
 2. Put `LATCH_GITHUB_TOKEN=…` in `%AppData%\Latch\.env.development` (preferred for installed builds), **or** a gitignored repo-root `.env` / `.env.local`, **or** the process environment.
 3. Either:
    - `dotnet run --project src/Latch.App` (Debug) for UI-only checks that do not need Velopack install state, **or**
-   - Pack an installed Debug build: `.\build\package-release.ps1 -Configuration Debug -Version 0.1.4` then run `Releases\Latch-win-Setup.exe` (in-app Check uses the AppData token).
+   - Pack an installed Debug build: `.\build\package-release.ps1 -Configuration Debug -Version 1.0.0` then run `Releases\Latch-win-Setup.exe` (in-app Check uses the AppData token).
 
 `LatchUpdateService` reads the env var into `GithubSource` only under `#if DEBUG`. Never commit tokens. Never bake `LATCH_GITHUB_TOKEN` into Release packs or CI publish folders.
 
@@ -93,6 +96,7 @@ For **Debug** builds only, maintainers can exercise private or pre-release GitHu
 | --- | --- |
 | “Install Latch with the Velopack setup exe…” | You’re running an unpackaged debug build; use the Setup exe |
 | SmartScreen / unrecognized app | Expected while unsigned — download from official Releases only |
+| Latch says it needs WebView2 | Install the [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then start Latch again. Windows 10 PCs without Edge updates are the usual case. |
 | About shows “Updates aren't public yet” | Expected while `MattrAus/latch` is private. Release packs never embed a token. Debug builds can set `LATCH_GITHUB_TOKEN` for private feed testing. Public in-app updates start with the first full public release. |
 | Rate limit on check | Wait and retry. Confirm the machine can reach `api.github.com`. |
 | CI `vpk download` fails on first release | Expected — workflow uses `continue-on-error`; deltas appear from the second release |

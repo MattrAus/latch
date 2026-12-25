@@ -141,6 +141,15 @@ public sealed class LayoutController(
         highlight.FlashMonitor();
     }
 
+    public void FlashActiveLayouts()
+    {
+        foreach (var monitor in monitors.GetMonitors())
+        {
+            var layout = session.GetActive(monitor.Key, monitor.WorkArea);
+            highlight.FlashLayout(monitor, layout);
+        }
+    }
+
     public RegionLayout? OpenRegionEditor(MonitorInfoDto? targetMonitor = null, RegionLayout? initialLayout = null)
     {
         if (_activeEditor is { IsLoaded: true })

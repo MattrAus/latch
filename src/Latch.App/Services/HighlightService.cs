@@ -156,6 +156,11 @@ public sealed class HighlightService : IDisposable
 
     public void FlashMonitor(string? monitorKey = null, TimeSpan? duration = null, string? captionOverride = null)
     {
+        if (!_config.General.FirstRunCompleted)
+        {
+            return;
+        }
+
         PostOverlayAction(() =>
         {
             ClearPresetPreviewCore(animate: false);
@@ -198,6 +203,11 @@ public sealed class HighlightService : IDisposable
 
     public void FlashLayout(MonitorInfoDto monitor, RegionLayout layout, TimeSpan? duration = null)
     {
+        if (!_config.General.FirstRunCompleted)
+        {
+            return;
+        }
+
         PostOverlayAction(() =>
         {
             ClearPresetPreviewCore(animate: false);

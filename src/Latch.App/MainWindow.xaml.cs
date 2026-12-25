@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -930,11 +931,30 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                $"Latch could not initialize Microsoft Edge WebView2 Runtime:\n{ex.Message}",
+            const string downloadUrl = "https://developer.microsoft.com/microsoft-edge/webview2/";
+            var result = System.Windows.MessageBox.Show(
+                "Latch needs the Microsoft Edge WebView2 Runtime to show the studio window.\n\n" +
+                "Windows 11 usually already includes it. On Windows 10, install the Evergreen Runtime, then start Latch again.\n\n" +
+                ex.Message +
+                "\n\nOpen the WebView2 download page now?",
                 "Latch",
-                MessageBoxButton.OK,
+                MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
+            if (result == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = downloadUrl,
+                        UseShellExecute = true,
+                    });
+                }
+                catch
+                {
+                    // Keep the original init failure visible even if the browser cannot open.
+                }
+            }
         }
     }
 

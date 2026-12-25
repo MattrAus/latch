@@ -2,7 +2,7 @@
 
 **Goal:** Ultrawide-first Windows zone manager: custom layouts, Shift+Drag snap, borderless pin for games, app launch rules, and Velopack updates — without injection.
 
-**Stack:** .NET 9 WPF host + WebView2 (`Latch.UI`), `Latch.Core` pure geometry, Win32 out-of-process (`SetWinEventHook` WINEVENT_OUTOFCONTEXT, `SetWindowPos`, `RegisterHotKey`). Packaging: **Velopack** → GitHub Releases.
+**Stack:** .NET 10 WPF host + WebView2 (`Latch.UI`), `Latch.Core` pure geometry, Win32 out-of-process (`SetWinEventHook` WINEVENT_OUTOFCONTEXT, `SetWindowPos`, `RegisterHotKey`). Packaging: **Velopack** → GitHub Releases.
 
 **Hard constraint:** No DLL injection, no `CreateRemoteThread` / remote `WriteProcessMemory`, no IddCx virtual displays. Games = borderless windowed + force place / pin.
 
