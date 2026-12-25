@@ -36,7 +36,7 @@ public sealed class TelemetryService : IDisposable
         WriteIndented = true,
     };
 
-    private static readonly string AppVersion = ComputeAppVersion();
+    private static readonly string CurrentAppVersion = AppVersion.Current;
     private static readonly string CompiledDefaultEndpointUrl = ReadMetadata("LatchTelemetryUrl") ?? "";
     private static readonly string? CompiledIngestToken = ReadMetadata("LatchTelemetryIngestToken");
     private static readonly string OsArchitecture = RuntimeInformation.OSArchitecture.ToString();
@@ -151,7 +151,7 @@ public sealed class TelemetryService : IDisposable
         }
 
         string installId;
-        var currentVersion = AppVersion;
+        var currentVersion = CurrentAppVersion;
         var lastVersion = _config.Telemetry.LastReportedVersion;
 
         lock (_gate)
@@ -268,7 +268,7 @@ public sealed class TelemetryService : IDisposable
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json"),
         };
-        request.Headers.TryAddWithoutValidation("User-Agent", $"Latch/{AppVersion}");
+        request.Headers.TryAddWithoutValidation("User-Agent", $"Latch/{CurrentAppVersion}");
         request.Headers.TryAddWithoutValidation("X-Latch-Client", "1");
         var forgetDefault = TelemetryEndpointPolicy.ForgetUrlFromEventUrl(CompiledDefaultEndpointUrl) ?? "";
         if (!string.IsNullOrWhiteSpace(CompiledIngestToken)
@@ -301,7 +301,7 @@ public sealed class TelemetryService : IDisposable
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             };
-            request.Headers.TryAddWithoutValidation("User-Agent", $"Latch/{AppVersion}");
+            request.Headers.TryAddWithoutValidation("User-Agent", $"Latch/{CurrentAppVersion}");
             request.Headers.TryAddWithoutValidation("X-Latch-Client", "1");
             if (!string.IsNullOrWhiteSpace(CompiledIngestToken)
                 && TelemetryEndpointPolicy.ShouldSendIngestToken(endpoint, CompiledDefaultEndpointUrl))
@@ -373,7 +373,7 @@ public sealed class TelemetryService : IDisposable
         {
             @event = eventType,
             installId,
-            appVersion = AppVersion,
+            appVersion = CurrentAppVersion,
             previousVersion,
             osBuild = OsBuildNumber,
             arch = OsArchitecture,
@@ -417,19 +417,6 @@ public sealed class TelemetryService : IDisposable
             >= 1.55 => "16:10",
             _ => "4:3",
         };
-    }
-
-    private static string ComputeAppVersion()
-    {
-        var assembly = typeof(TelemetryService).Assembly;
-        var info = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (!string.IsNullOrWhiteSpace(info))
-        {
-            var plus = info.IndexOf('+');
-            return plus > 0 ? info[..plus] : info;
-        }
-
-        return assembly.GetName().Version?.ToString(3) ?? "1.0.1";
     }
 
     private static string? ReadMetadata(string key) =>

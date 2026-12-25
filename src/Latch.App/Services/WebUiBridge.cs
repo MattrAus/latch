@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Text.Json;
 using Latch.App.Native;
 using Latch.Core.Aspect;
@@ -433,7 +432,7 @@ public sealed class WebUiBridge
                     })
                     .ToList(),
                 statusText = _statusText,
-                appVersion = ResolveAppVersion(),
+                appVersion = AppVersion.Current,
                 configPath = _services.Config.ConfigPath,
                 updates = new
                 {
@@ -1261,7 +1260,7 @@ public sealed class WebUiBridge
                         "sponsor" => LatchSupportLinks.SponsorUrl,
                         "bugReport" => LatchSupportLinks.BuildBugReportUrl(
                             _services.Monitors,
-                            ResolveAppVersion()),
+                            AppVersion.Current),
                         "featureRequest" => LatchSupportLinks.FeatureRequestUrl,
                         "supportGuide" => LatchSupportLinks.SupportGuideUrl,
                         "license" => LatchSupportLinks.LicenseUrl,
@@ -1863,19 +1862,4 @@ public sealed class WebUiBridge
         }
     }
 
-    private static string ResolveAppVersion()
-    {
-        var assembly = typeof(WebUiBridge).Assembly;
-        var informational = assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion;
-        if (!string.IsNullOrWhiteSpace(informational))
-        {
-            // Strip Source Link / commit metadata if present (e.g. "1.0.0+abc123").
-            var plus = informational.IndexOf('+');
-            return plus >= 0 ? informational[..plus] : informational;
-        }
-
-        return assembly.GetName().Version?.ToString(3) ?? "1.0.1";
-    }
 }

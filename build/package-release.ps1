@@ -1,9 +1,9 @@
 ﻿# Local Velopack packaging (no GitHub upload). Requires: .NET 10 SDK, pnpm, vpk 1.2.161
-# Default version matches Latch.App.csproj.
+# Default version is read from Directory.Build.props.
 # Use -Configuration Debug for a private-repo update test build (reads LATCH_GITHUB_TOKEN
 # from %AppData%\Latch\.env.development — never baked into the package).
 param(
-    [string] $Version = "1.0.1",
+    [string] $Version = "",
     [ValidateSet("Release", "Debug")]
     [string] $Configuration = "Release",
     [string] $TelemetryUrl = "https://latch-telemetry.mtr.gg/v1/event",
@@ -15,6 +15,19 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $propsPath = Join-Path $root "Directory.Build.props"
+    if (-not (Test-Path $propsPath)) {
+        throw "Directory.Build.props is missing; pass -Version or restore the product version file."
+    }
+    [xml] $props = Get-Content -Path $propsPath -Raw
+    $Version = [string] $props.Project.PropertyGroup.Version
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        throw "Directory.Build.props is missing <Version>."
+    }
+    $Version = $Version.Trim()
+}
 
 if (-not $KeepExistingReleases -and (Test-Path "Releases")) {
     Remove-Item -Recurse -Force "Releases"

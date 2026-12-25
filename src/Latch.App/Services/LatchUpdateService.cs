@@ -1,6 +1,5 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Reflection;
 using System.Text.Json;
 using Latch.Core.Config;
 using Velopack;
@@ -628,26 +627,11 @@ public sealed class LatchUpdateService
 
     private static bool ShouldIncludePrereleaseUpdates()
     {
-        var assembly = typeof(LatchUpdateService).Assembly;
-        var informational = assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion;
-        if (!string.IsNullOrWhiteSpace(informational))
+        if (AppVersion.IsPrerelease(AppVersion.Current))
         {
-            var plus = informational.IndexOf('+');
-            if (plus >= 0)
-            {
-                informational = informational[..plus];
-            }
-
-            if (informational.Contains("alpha", StringComparison.OrdinalIgnoreCase)
-                || informational.Contains("beta", StringComparison.OrdinalIgnoreCase)
-                || informational.Contains("rc", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
+            return true;
         }
 
-        return assembly.GetName().Version?.Major == 0;
+        return typeof(LatchUpdateService).Assembly.GetName().Version?.Major == 0;
     }
 }

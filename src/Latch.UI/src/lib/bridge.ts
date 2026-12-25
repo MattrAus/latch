@@ -722,7 +722,7 @@ export const FALLBACK_STATE: AppState = {
   hotkeyRegistrationIssueCount: 0,
   shortcutBindings: [],
   statusText: "Drag windows with your bind chord to snap into a zone.",
-  appVersion: "0.1.4",
+  appVersion: __LATCH_VERSION__,
   configPath: "%AppData%\\Latch\\config.json",
   updates: {
     checkOnStartup: false,
@@ -741,7 +741,7 @@ export const FALLBACK_STATE: AppState = {
   },
   telemetry: {
     enabled: false,
-    previewJson: "{\n  \"event\": \"install\",\n  \"appVersion\": \"0.1.4\"\n}",
+    previewJson: `{\n  "event": "install",\n  "appVersion": "${__LATCH_VERSION__}"\n}`,
   },
 }
 

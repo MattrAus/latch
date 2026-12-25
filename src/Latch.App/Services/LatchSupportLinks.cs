@@ -1,4 +1,3 @@
-using System.Reflection;
 using Latch.App.Native;
 
 namespace Latch.App.Services;
@@ -42,7 +41,7 @@ internal static class LatchSupportLinks
         string? appVersion = null)
     {
         var version = string.IsNullOrWhiteSpace(appVersion)
-            ? $"v{ResolveAssemblyVersion()}"
+            ? $"v{AppVersion.Current}"
             : (appVersion.StartsWith('v') ? appVersion : $"v{appVersion}");
         var os = $"Windows NT {Environment.OSVersion.Version}";
         var privilege = Elevation.IsCurrentProcessElevated() ? "Administrator" : "Standard";
@@ -76,20 +75,5 @@ internal static class LatchSupportLinks
         }
 
         return $"{RepoUrl}/issues/new?{string.Join("&", query)}";
-    }
-
-    private static string ResolveAssemblyVersion()
-    {
-        var assembly = typeof(LatchSupportLinks).Assembly;
-        var informational = assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion;
-        if (!string.IsNullOrWhiteSpace(informational))
-        {
-            var plus = informational.IndexOf('+');
-            return plus >= 0 ? informational[..plus] : informational;
-        }
-
-        return assembly.GetName().Version?.ToString(3) ?? "1.0.1";
     }
 }
