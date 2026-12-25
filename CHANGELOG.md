@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+### Added
+- **Opt-in beta update channel**: Turn on **Receive beta updates** in About to test pre-releases tagged from the `beta` branch. Turning it off while running a beta build offers **Return to stable** to switch back to the latest full release.
+
 ### Changed
 - **Version**: Product version is stored once in `Directory.Build.props`. Local packs, the UI preview, and docs read that value instead of keeping separate copies.
+- **Dependencies and CI**: Updated UI, test, and telemetry worker packages and hardened GitHub workflows.
 
 ## [1.0.1] - 2026-12-25
 
