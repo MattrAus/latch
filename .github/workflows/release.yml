@@ -3,12 +3,12 @@
 # GitHub Release is marked pre-release only when the tag contains alpha/beta/rc (vpk --pre).
 # Normal version tags, including 0.x, publish a full GitHub release marked latest.
 #
-# Optional repository variables (Settings → Secrets and variables → Actions → Variables):
-#   LATCH_TELEMETRY_URL  — overrides default telemetry ingest endpoint at publish time
+# Optional repository variables (Settings > Secrets and variables > Actions > Variables):
+#   LATCH_TELEMETRY_URL: overrides default telemetry ingest endpoint at publish time
 # Optional repository secret:
-#   LATCH_TELEMETRY_INGEST_TOKEN — same value as the worker INGEST_TOKEN secret. Omitted builds cannot post telemetry.
+#   LATCH_TELEMETRY_INGEST_TOKEN: same value as the worker INGEST_TOKEN secret. Omitted builds cannot post telemetry.
 #
-# GITHUB_TOKEN uploads release assets in this workflow. Public clients update with no PAT.
+# GITHUB_TOKEN uploads release assets in publish-release. Public clients update with no PAT.
 # Maintainers can test private feeds only in Debug builds via LATCH_GITHUB_TOKEN (see docs/INSTALL.md).
 
 name: Release
@@ -25,22 +25,34 @@ on:
         default: "0.1.0"
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 env:
   VPK_VERSION: "1.2.161"
   VELOPACK_PACK_ID: "Latch"
   DOTNET_VERSION: "10.0.x"
-  NODE_VERSION: "22"
+  NODE_VERSION: "24"
 
 jobs:
-  release-windows:
+  build-installer:
     runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Resolve version and tag
         id: version
@@ -69,28 +81,28 @@ jobs:
           Write-Host "Pack version: $version (tag: $tag, pre-release: $isPrerelease)"
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10
 
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
           cache-dependency-path: src/Latch.UI/pnpm-lock.yaml
 
-      - name: Lint & build Latch.UI
+      - name: Lint and build Latch.UI
         working-directory: src/Latch.UI
         run: pnpm install --frozen-lockfile && pnpm lint && pnpm build
 
       - name: Run unit tests
-        run: dotnet test tests/Latch.Core.Tests/Latch.Core.Tests.csproj -c Release --nologo
+        run: dotnet test Latch.slnx -c Release --nologo
 
       - name: Publish Latch (win-x64, self-contained)
         shell: pwsh
@@ -213,37 +225,16 @@ jobs:
           }
           $global:LASTEXITCODE = 0
 
-      - name: Prepare release notes
+      - name: Extract curated changelog notes
         continue-on-error: true
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
           LATCH_VERSION: ${{ steps.version.outputs.version }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          TARGET_SHA: ${{ github.sha }}
         run: |
           .\build\get-release-notes.ps1 -Version $env:LATCH_VERSION -OutputPath ".tmp-curated-notes.md" | Out-Null
-          $autoBody = ""
-          try {
-            $notesJson = gh api -X POST "repos/$env:GH_REPO/releases/generate-notes" `
-              -f tag_name="$env:RELEASE_TAG" `
-              -f target_commitish="$env:TARGET_SHA" | ConvertFrom-Json
-            if ($notesJson.body) { $autoBody = "$($notesJson.body)".Trim() }
-          } catch {
-            Write-Warning "Could not auto-generate GitHub release notes: $_"
-          }
-          if (Test-Path ".tmp-curated-notes.md") {
-            $curated = (Get-Content ".tmp-curated-notes.md" -Raw -Encoding UTF8).Trim()
-            $changelogLine = ($autoBody -split "`r?`n" | Where-Object { $_ -match '^\*\*Full Changelog\*\*:' } | Select-Object -Last 1)
-            $finalNotes = if ($changelogLine) { "$curated`n`n---`n`n$changelogLine" } else { $curated }
-            [System.IO.File]::WriteAllText(".tmp-release-notes.md", $finalNotes + "`n", (New-Object System.Text.UTF8Encoding($false)))
-          } elseif ($autoBody) {
-            [System.IO.File]::WriteAllText(".tmp-release-notes.md", $autoBody + "`n", (New-Object System.Text.UTF8Encoding($false)))
-          }
           $global:LASTEXITCODE = 0
 
-      - name: Pack Velopack installer
+      - name: Pack Velopack installer and stage new release assets
         shell: pwsh
         env:
           LATCH_VERSION: ${{ steps.version.outputs.version }}
@@ -260,27 +251,101 @@ jobs:
             '--noPortable',
             '-i', 'src/Latch.App/Assets/Latch.ico'
           )
-          if (Test-Path ".tmp-release-notes.md") {
-            $packArgs += @('--releaseNotes', '.tmp-release-notes.md')
+          if (Test-Path ".tmp-curated-notes.md") {
+            $packArgs += @('--releaseNotes', '.tmp-curated-notes.md')
           }
           & vpk @packArgs
-          Remove-Item "Releases/RELEASES" -Force -ErrorAction SilentlyContinue
 
-      - name: Upload to GitHub Release
+          Remove-Item "Releases/RELEASES" -Force -ErrorAction SilentlyContinue
+          Get-ChildItem -Path "Releases" -Filter "*.nupkg" |
+            Where-Object { $_.Name -notlike "$($env:VELOPACK_PACK_ID)-$($env:LATCH_VERSION)-*" } |
+            ForEach-Object {
+              Write-Host "Removing predecessor package from staging: $($_.Name)"
+              Remove-Item $_.FullName -Force
+            }
+
+          New-Item -ItemType Directory -Force -Path "staging/Releases" | Out-Null
+          Copy-Item -Path "Releases/*" -Destination "staging/Releases" -Recurse -Force
+          if (Test-Path ".tmp-curated-notes.md") {
+            Copy-Item -Path ".tmp-curated-notes.md" -Destination "staging/curated-notes.md" -Force
+          }
+
+      - name: Upload short-lived release handoff artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-staging-${{ steps.version.outputs.version }}
+          path: staging
+          retention-days: 1
+          if-no-files-found: error
+
+  publish-release:
+    needs: build-installer
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download staged release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-staging-${{ needs.build-installer.outputs.version }}
+          path: staging
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install Velopack CLI
+        shell: pwsh
+        run: dotnet tool install -g vpk --version $env:VPK_VERSION
+
+      - name: Prepare GitHub Release notes
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build-installer.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          $autoBody = ""
+          try {
+            $notesJson = gh api -X POST "repos/$env:GH_REPO/releases/generate-notes" `
+              -f tag_name="$env:RELEASE_TAG" `
+              -f target_commitish="$env:TARGET_SHA" | ConvertFrom-Json
+            if ($notesJson.body) { $autoBody = "$($notesJson.body)".Trim() }
+          } catch {
+            Write-Warning "Could not auto-generate GitHub release notes: $_"
+          }
+          if (Test-Path "staging/curated-notes.md") {
+            $curated = (Get-Content "staging/curated-notes.md" -Raw -Encoding UTF8).Trim()
+            $changelogLine = ($autoBody -split "`r?`n" | Where-Object { $_ -match '^\*\*Full Changelog\*\*:' } | Select-Object -Last 1)
+            $finalNotes = if ($changelogLine) { "$curated`n`n---`n`n$changelogLine" } else { $curated }
+            [System.IO.File]::WriteAllText(".tmp-release-notes.md", $finalNotes + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          } elseif ($autoBody) {
+            [System.IO.File]::WriteAllText(".tmp-release-notes.md", $autoBody + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          }
+          $global:LASTEXITCODE = 0
+
+      - name: Stage draft GitHub Release
         shell: pwsh
         env:
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ needs.build-installer.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.build-installer.outputs.version }}
           TARGET_SHA: ${{ github.sha }}
-          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          IS_PRERELEASE: ${{ needs.build-installer.outputs.prerelease }}
         run: |
+          if (-not (Test-Path "staging/Releases/releases.win.json")) {
+            throw "Expected staged Velopack metadata at staging/Releases/releases.win.json"
+          }
           $uploadArgs = @(
             'upload', 'github',
+            '--outputDir', 'staging/Releases',
             '--repoUrl', $env:REPO_URL,
             '--token', $env:GH_TOKEN,
-            '--publish',
             '--merge',
             '--tag', $env:RELEASE_TAG,
             '--targetCommitish', $env:TARGET_SHA,
@@ -291,38 +356,29 @@ jobs:
           }
           & vpk @uploadArgs
 
-      - name: Populate GitHub Release notes
-        continue-on-error: true
+      - name: Finalize draft release assets and notes
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_TAG: ${{ needs.build-installer.outputs.tag }}
         run: |
+          gh release delete-asset "$env:RELEASE_TAG" RELEASES --repo "$env:GH_REPO" --yes 2>$null
+          $global:LASTEXITCODE = 0
           if (Test-Path ".tmp-release-notes.md") {
             gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --notes-file ".tmp-release-notes.md"
           }
-          gh release delete-asset "$env:RELEASE_TAG" RELEASES --repo "$env:GH_REPO" --yes 2>$null
-          $global:LASTEXITCODE = 0
 
-      - name: Mark GitHub Release as latest
+      - name: Publish GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          RELEASE_TAG: ${{ needs.build-installer.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.build-installer.outputs.prerelease }}
         run: |
           if ($env:IS_PRERELEASE -match '^(?i)true$') {
-            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --prerelease --latest=false
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --prerelease --latest=false --draft=false
           } else {
-            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --prerelease=false --latest
+            gh release edit "$env:RELEASE_TAG" --repo "$env:GH_REPO" --prerelease=false --latest --draft=false
           }
-
-      - name: Upload installer artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: latch-windows-${{ steps.version.outputs.version }}
-          path: |
-            Releases/*.exe
-            Releases/**/*
