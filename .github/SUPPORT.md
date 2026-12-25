@@ -10,7 +10,7 @@ Current release: [**v1.0.0**](https://github.com/MattrAus/latch/releases/tag/v1.
 | --- | --- |
 | **A game or app ignores drag snap, Win+Arrow, or Force mode** | Set the game to **Borderless Windowed**. Exclusive fullscreen cannot be snapped. Elevated apps need Latch running elevated too. Open **Preferences → System & Privacy → Always run as Admin**. |
 | **Maximize snaps into a zone when you wanted the full monitor** | Hold **Alt** while clicking Maximize. That bypasses zone snap for that click. |
-| **Settings file was damaged** | Latch keeps `config.json.bak` and the damaged file (`config.json.corrupt-*`) in `%AppData%\Latch`. Open **About Latch → Logs**, or **Preferences → System & Privacy → Folders: Logs**. |
+| **Settings file was damaged** | Latch keeps `config.json.bak` and the damaged file (`config.json.corrupt-*`) in `%AppData%\Latch`. Open **Preferences → System & Privacy → Folders: Logs**. |
 | **Latch cannot start the studio window** | Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 usually already has it. |
 | **FancyZones or PowerToys is also snapping windows** | Disable the other snap tool while using Latch. Two zone managers fighting over the same window is a common conflict. |
 | **A game with anti-cheat ignores snap or Win+Arrow** | Latch does not inject, but some anti-cheats still block global hooks or window moves. Use Borderless Windowed, and treat anti-cheat titles as unsupported unless you have confirmed that game yourself. |

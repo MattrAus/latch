@@ -3,7 +3,6 @@ import {
   BugIcon,
   CheckCircle2Icon,
   DownloadIcon,
-  FolderOpenIcon,
   HeartIcon,
   LifeBuoyIcon,
   LightbulbIcon,
@@ -46,7 +45,6 @@ interface AboutDialogProps {
   onApplyPendingUpdate: () => void
   onRequestRestart: (version: string) => void
   onSaveUpdateSettings: (checkOnStartup: boolean) => void
-  onOpenLogsFolder: () => void
 }
 
 export function AboutDialog({
@@ -62,7 +60,6 @@ export function AboutDialog({
   onApplyPendingUpdate,
   onRequestRestart,
   onSaveUpdateSettings,
-  onOpenLogsFolder,
 }: AboutDialogProps) {
   const versionCore = appVersion.split("+")[0] ?? appVersion
   const isPreRelease = /(?:^|[-.])(alpha|beta|rc)(?:[.-]|$)/i.test(versionCore)
@@ -277,7 +274,7 @@ export function AboutDialog({
           <Separator />
 
           <section className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <Button
                 variant="outline"
                 size="xs"
@@ -304,15 +301,6 @@ export function AboutDialog({
               >
                 <LightbulbIcon data-icon="inline-start" />
                 Feature request
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                className="h-7 w-full"
-                onClick={onOpenLogsFolder}
-              >
-                <FolderOpenIcon data-icon="inline-start" />
-                Logs
               </Button>
             </div>
 
