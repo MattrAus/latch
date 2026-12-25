@@ -4,47 +4,55 @@ on:
   push:
     branches:
       - main
-      - master
   pull_request:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_VERSION: "10.0.x"
-  NODE_VERSION: "22"
+  NODE_VERSION: "24"
 
 jobs:
   build-and-test:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10
 
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-          cache-dependency-path: src/Latch.UI/pnpm-lock.yaml
+          cache-dependency-path: |
+            src/Latch.UI/pnpm-lock.yaml
+            workers/latch-telemetry/pnpm-lock.yaml
 
-      - name: Lint & build Latch.UI
+      - name: Lint and build Latch.UI
         working-directory: src/Latch.UI
         run: pnpm install --frozen-lockfile && pnpm lint && pnpm build
+
+      - name: Typecheck telemetry worker
+        working-directory: workers/latch-telemetry
+        run: pnpm install --frozen-lockfile && pnpm typecheck
 
       - name: Build solution
         run: dotnet build Latch.slnx -c Release --nologo
