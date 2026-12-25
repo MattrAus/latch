@@ -12,6 +12,8 @@ import {
 import {
   formatDownloadTransfer,
   formatUpdateBytes,
+  pendingInstallButtonLabel,
+  pendingUpdateTitle,
   resolveUpdateBannerState,
 } from "@/components/latch/update-banner"
 import { Button } from "@/components/ui/button"
@@ -44,7 +46,10 @@ interface AboutDialogProps {
   onCheckForUpdates: () => void
   onApplyPendingUpdate: () => void
   onRequestRestart: (version: string) => void
-  onSaveUpdateSettings: (checkOnStartup: boolean) => void
+  onSaveUpdateSettings: (
+    checkOnStartup: boolean,
+    receiveBetaUpdates: boolean
+  ) => void
 }
 
 export function AboutDialog({
@@ -160,11 +165,7 @@ export function AboutDialog({
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">
-                          {updateMode === "ready"
-                            ? "Ready to restart"
-                            : updateMode === "downloading"
-                              ? "Downloading"
-                              : "Update available"}
+                          {pendingUpdateTitle(updates, updateMode)}
                         </span>
                         {targetVersion ? (
                           <button
@@ -226,7 +227,7 @@ export function AboutDialog({
                       className="shrink-0 shadow-2xs"
                     >
                       <DownloadIcon data-icon="inline-start" />
-                      Install
+                      {pendingInstallButtonLabel(updates)}
                     </Button>
                   )}
                 </div>
@@ -266,7 +267,29 @@ export function AboutDialog({
                 id="update-startup"
                 size="sm"
                 checked={updates.checkOnStartup}
-                onCheckedChange={(checked) => onSaveUpdateSettings(checked)}
+                onCheckedChange={(checked) =>
+                  onSaveUpdateSettings(checked, updates.receiveBetaUpdates)
+                }
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="min-w-0 space-y-0.5 pr-2">
+                <Label htmlFor="update-beta" className="text-[11px]">
+                  Receive beta updates
+                </Label>
+                <p className="text-[10px] leading-snug text-muted-foreground">
+                  Pre-releases from the beta branch. Turn off while on a beta
+                  build to return to the latest stable release.
+                </p>
+              </div>
+              <Switch
+                id="update-beta"
+                size="sm"
+                checked={updates.receiveBetaUpdates}
+                disabled={updates.downloadInProgress}
+                onCheckedChange={(checked) =>
+                  onSaveUpdateSettings(updates.checkOnStartup, checked)
+                }
               />
             </div>
           </section>

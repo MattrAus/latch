@@ -5,6 +5,16 @@ namespace Latch.Core.Tests;
 public class ConfigRecoveryTests
 {
     [Fact]
+    public void ConfigSerializer_DefaultsReceiveBetaUpdatesToFalse()
+    {
+        var config = ConfigMigrator.CreateFactoryDefault();
+        Assert.False(config.Updates.ReceiveBetaUpdates);
+
+        var partial = ConfigSerializer.Deserialize("""{"updates":{"checkOnStartup":true}}""");
+        Assert.False(partial.Updates.ReceiveBetaUpdates);
+    }
+
+    [Fact]
     public void ConfigSerializer_RoundTripsSchemaVersion()
     {
         var config = ConfigMigrator.CreateFactoryDefault();

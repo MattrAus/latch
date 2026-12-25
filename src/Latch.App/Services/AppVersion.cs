@@ -1,4 +1,5 @@
 using System.Reflection;
+using Latch.Core.Config;
 
 namespace Latch.App.Services;
 
@@ -22,15 +23,6 @@ internal static class AppVersion
         return assembly.GetName().Version?.ToString(3) ?? Unknown;
     }
 
-    public static bool IsPrerelease(string? version)
-    {
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            return false;
-        }
-
-        return version.Contains("alpha", StringComparison.OrdinalIgnoreCase)
-            || version.Contains("beta", StringComparison.OrdinalIgnoreCase)
-            || version.Contains("rc", StringComparison.OrdinalIgnoreCase);
-    }
+    public static bool IsPrerelease(string? version) =>
+        UpdateChannelPolicy.IsPrereleaseVersion(version);
 }

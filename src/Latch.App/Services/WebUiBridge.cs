@@ -437,10 +437,12 @@ public sealed class WebUiBridge
                 updates = new
                 {
                     checkOnStartup = _services.Updates.CheckOnStartup,
+                    receiveBetaUpdates = _services.Updates.ReceiveBetaUpdates,
                     checkInProgress = _services.Updates.CheckInProgress,
                     downloadInProgress = _services.Updates.DownloadInProgress,
                     downloadProgress = _services.Updates.DownloadProgress,
                     pendingVersion = _services.Updates.PendingVersion,
+                    pendingIsDowngrade = _services.Updates.PendingIsDowngrade,
                     readyToRestartVersion = _services.Updates.ReadyToRestartVersion,
                     pendingSizeBytes = _services.Updates.PendingSizeBytes,
                     releaseNotes = _services.Updates.ReleaseNotes,
@@ -1325,8 +1327,14 @@ public sealed class WebUiBridge
                 case "saveUpdateSettings":
                 {
                     var checkOnStartup = root.TryGetProperty("checkOnStartup", out var cos) && cos.GetBoolean();
-                    _services.Updates.UpdateSettings(checkOnStartup);
+                    var receiveBetaUpdates = root.TryGetProperty("receiveBetaUpdates", out var rbu)
+                                             && rbu.GetBoolean();
+                    var channelChanged = _services.Updates.UpdateSettings(checkOnStartup, receiveBetaUpdates);
                     PushState();
+                    if (channelChanged)
+                    {
+                        _ = RunUpdateCheckAsync();
+                    }
                     break;
                 }
 

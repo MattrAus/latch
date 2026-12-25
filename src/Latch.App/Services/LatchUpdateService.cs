@@ -32,6 +32,8 @@ public sealed class LatchUpdateService
 
     public bool CheckOnStartup => _config.LoadOrCreateDefault().Updates?.CheckOnStartup ?? false;
 
+    public bool ReceiveBetaUpdates => _config.LoadOrCreateDefault().Updates?.ReceiveBetaUpdates ?? false;
+
     public bool CheckInProgress
     {
         get
@@ -83,6 +85,17 @@ public sealed class LatchUpdateService
             lock (_gate)
             {
                 return _pendingUpdate?.TargetFullRelease.Version.ToString();
+            }
+        }
+    }
+
+    public bool PendingIsDowngrade
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pendingUpdate?.IsDowngrade == true;
             }
         }
     }
@@ -152,7 +165,11 @@ public sealed class LatchUpdateService
             LatchSupportLinks.RepoUrl,
             accessToken: token,
             prerelease: ShouldIncludePrereleaseUpdates());
-        return new UpdateManager(source);
+        var options = new UpdateOptions
+        {
+            AllowVersionDowngrade = ShouldAllowVersionDowngrade(),
+        };
+        return new UpdateManager(source, options);
     }
 
     /// <summary>
@@ -179,7 +196,7 @@ public sealed class LatchUpdateService
                 return;
             }
 
-            var pending = mgr.UpdatePendingRestart;
+            var pending = FilterEligibleStagedAsset(mgr.UpdatePendingRestart);
             if (pending is null)
             {
                 return;
@@ -219,7 +236,7 @@ public sealed class LatchUpdateService
         try
         {
             var update = await mgr.CheckForUpdatesAsync().ConfigureAwait(false);
-            var localPending = mgr.UpdatePendingRestart;
+            var localPending = FilterEligibleStagedAsset(mgr.UpdatePendingRestart);
             var notesTargetVersion = update?.TargetFullRelease.Version.ToString()
                                      ?? localPending?.Version.ToString();
             string? fetchedNotes = null;
@@ -268,17 +285,26 @@ public sealed class LatchUpdateService
                     _githubReleaseNotesVersion = null;
                 }
 
-                if (localPending is not null && localPending.Version == targetVersion)
+                var stagedForTarget = localPending is not null && localPending.Version == targetVersion
+                    ? localPending
+                    : (_stagedAsset is not null && _stagedAsset.Version == targetVersion && IsEligibleStagedAsset(_stagedAsset)
+                        ? _stagedAsset
+                        : null);
+                if (stagedForTarget is not null)
                 {
-                    _stagedAsset = localPending;
+                    _stagedAsset = stagedForTarget;
                     _downloadProgress = 100;
-                    _lastCheckMessage = $"Latch v{targetVersion} is installed — restart to finish updating.";
+                    _lastCheckMessage = update.IsDowngrade
+                        ? $"Latch v{targetVersion} is ready. Restart to return to stable."
+                        : $"Latch v{targetVersion} is installed. Restart to finish updating.";
                     return _lastCheckMessage;
                 }
 
                 _stagedAsset = null;
                 _downloadProgress = null;
-                _lastCheckMessage = $"Update available: v{targetVersion}";
+                _lastCheckMessage = update.IsDowngrade
+                    ? $"Return to stable available: v{targetVersion}"
+                    : $"Update available: v{targetVersion}";
                 return _lastCheckMessage;
             }
         }
@@ -429,8 +455,13 @@ public sealed class LatchUpdateService
                     cancelToken: cancellationToken)
                 .ConfigureAwait(false);
 
-            var staged = mgr.UpdatePendingRestart ?? update.TargetFullRelease;
-            var message = $"Latch v{version} is installed — restart to finish updating.";
+            var staged = mgr.UpdatePendingRestart is { } pending
+                         && pending.Version == update.TargetFullRelease.Version
+                ? pending
+                : update.TargetFullRelease;
+            var message = update.IsDowngrade
+                ? $"Latch v{version} is ready. Restart to return to stable."
+                : $"Latch v{version} is installed. Restart to finish updating.";
             lock (_gate)
             {
                 _stagedAsset = staged;
@@ -474,7 +505,8 @@ public sealed class LatchUpdateService
         VelopackAsset? toApply;
         lock (_gate)
         {
-            toApply = _stagedAsset ?? mgr.UpdatePendingRestart;
+            toApply = FilterEligibleStagedAsset(_stagedAsset)
+                      ?? FilterEligibleStagedAsset(mgr.UpdatePendingRestart);
             if (toApply is not null)
             {
                 _lastCheckMessage = $"Restarting into Latch v{toApply.Version}…";
@@ -537,12 +569,41 @@ public sealed class LatchUpdateService
         }
     }
 
-    public void UpdateSettings(bool checkOnStartup)
+    public bool UpdateSettings(bool checkOnStartup, bool receiveBetaUpdates)
     {
+        var prior = _config.LoadOrCreateDefault().Updates ?? new UpdatesSettingsDto();
+        var channelChanged = prior.ReceiveBetaUpdates != receiveBetaUpdates;
+
         _config.UpdateSettings(s =>
         {
             s.CheckOnStartup = checkOnStartup;
+            s.ReceiveBetaUpdates = receiveBetaUpdates;
         });
+
+        if (channelChanged)
+        {
+            ClearPendingUpdateState();
+        }
+
+        return channelChanged;
+    }
+
+    private void ClearPendingUpdateState()
+    {
+        lock (_gate)
+        {
+            if (_downloadInProgress)
+            {
+                return;
+            }
+
+            _pendingUpdate = null;
+            _stagedAsset = null;
+            _downloadProgress = null;
+            _githubReleaseNotes = null;
+            _githubReleaseNotesVersion = null;
+            _lastCheckMessage = "Update channel changed. Checking for updates…";
+        }
     }
 
     private static HttpClient CreateGitHubHttpClient()
@@ -625,13 +686,16 @@ public sealed class LatchUpdateService
     }
 #endif
 
-    private static bool ShouldIncludePrereleaseUpdates()
-    {
-        if (AppVersion.IsPrerelease(AppVersion.Current))
-        {
-            return true;
-        }
+    private bool ShouldIncludePrereleaseUpdates() =>
+        UpdateChannelPolicy.ShouldIncludePrereleases(ReceiveBetaUpdates);
 
-        return typeof(LatchUpdateService).Assembly.GetName().Version?.Major == 0;
-    }
+    private bool ShouldAllowVersionDowngrade() =>
+        UpdateChannelPolicy.ShouldAllowVersionDowngrade(ReceiveBetaUpdates, AppVersion.Current);
+
+    private bool IsEligibleStagedAsset(VelopackAsset? asset) =>
+        asset is not null
+        && UpdateChannelPolicy.IsEligibleStagedVersion(ReceiveBetaUpdates, asset.Version.ToString());
+
+    private VelopackAsset? FilterEligibleStagedAsset(VelopackAsset? asset) =>
+        IsEligibleStagedAsset(asset) ? asset : null;
 }

@@ -54,6 +54,9 @@ public sealed class UpdatesSettingsDto
 {
     /// <summary>When true, check GitHub Releases shortly after startup (installed builds only).</summary>
     public bool CheckOnStartup { get; set; }
+
+    /// <summary>When true, include GitHub pre-releases (beta builds) in update checks. Default is stable only.</summary>
+    public bool ReceiveBetaUpdates { get; set; }
 }
 
 public sealed class TelemetrySettingsDto

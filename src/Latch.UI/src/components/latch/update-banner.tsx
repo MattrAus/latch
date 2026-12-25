@@ -59,6 +59,39 @@ export function resolveUpdateBannerState(updates: UpdatesDto): UpdateBannerState
   return "none"
 }
 
+export function pendingUpdateTitle(
+  updates: UpdatesDto,
+  mode: UpdateBannerState
+): string {
+  if (mode === "ready") {
+    return "Ready to restart"
+  }
+  if (mode === "downloading") {
+    return "Downloading"
+  }
+  if (mode === "available" && updates.pendingIsDowngrade) {
+    return "Return to stable"
+  }
+  return "Update available"
+}
+
+export function pendingInstallButtonLabel(updates: UpdatesDto): string {
+  return updates.pendingIsDowngrade ? "Return to stable" : "Install"
+}
+
+export function pendingInstallAriaLabel(
+  updates: UpdatesDto,
+  version: string
+): string {
+  if (updates.pendingIsDowngrade && version) {
+    return `Return to stable Latch v${version}`
+  }
+  if (version) {
+    return `Install Latch v${version}`
+  }
+  return updates.pendingIsDowngrade ? "Return to stable" : "Install update"
+}
+
 interface UpdateBannerProps {
   updates: UpdatesDto
   isMaximized?: boolean
@@ -151,7 +184,9 @@ export function UpdateBanner({
             </>
           ) : (
             <>
-              <span className="font-medium text-primary">Update available</span>
+              <span className="font-medium text-primary">
+                {pendingUpdateTitle(updates, mode)}
+              </span>
               {versionBadge}
               {sizeLabel ? (
                 <span className="text-muted-foreground">
@@ -228,13 +263,11 @@ export function UpdateBanner({
               size="xs"
               onClick={onInstallUpdate}
               disabled={updates.checkInProgress}
-              aria-label={
-                version ? `Install Latch v${version}` : "Install update"
-              }
+              aria-label={pendingInstallAriaLabel(updates, version)}
               className="shadow-2xs"
             >
               <DownloadIcon data-icon="inline-start" />
-              Install
+              {pendingInstallButtonLabel(updates)}
             </Button>
             <Button
               variant="ghost"
