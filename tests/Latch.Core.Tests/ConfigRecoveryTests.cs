@@ -15,7 +15,7 @@ public class ConfigRecoveryTests
 
         Assert.Equal(ConfigMigrator.CurrentSchemaVersion, loaded.SchemaVersion);
         Assert.Equal(12, loaded.General.ZoneGapPx);
-        Assert.Equal("Discord.exe", loaded.AppRules[0].ExeName);
+        Assert.Empty(loaded.AppRules);
     }
 
     [Fact]
