@@ -11,8 +11,8 @@
     <ApplicationIcon>Assets\Latch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.0.0</Version>
-    <InformationalVersion>1.0.0</InformationalVersion>
+    <Version>1.0.1</Version>
+    <InformationalVersion>1.0.1</InformationalVersion>
     <Product>Latch</Product>
     <Company>MattrAus</Company>
     <Authors>MattrAus</Authors>

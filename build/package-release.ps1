@@ -3,7 +3,7 @@
 # Use -Configuration Debug for a private-repo update test build (reads LATCH_GITHUB_TOKEN
 # from %AppData%\Latch\.env.development — never baked into the package).
 param(
-    [string] $Version = "1.0.0",
+    [string] $Version = "1.0.1",
     [ValidateSet("Release", "Debug")]
     [string] $Configuration = "Release",
     [string] $TelemetryUrl = "https://latch-telemetry.mtr.gg/v1/event",
