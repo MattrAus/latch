@@ -2,7 +2,7 @@
 
 Latch ships on Windows with **[Velopack](https://docs.velopack.io/)**: a real setup installer, delta updates, and an out-of-process updater (`Update.exe`) — no DLL injection.
 
-Release builds check **GitHub Releases** and never ask the user for a GitHub token. While `MattrAus/latch` is private, in-app update checks stay quiet until the repository is public.
+Release builds check **GitHub Releases** and never ask the user for a GitHub token.
 
 ## Architecture
 
@@ -29,7 +29,7 @@ Release installers are **not Authenticode-signed**. Windows SmartScreen / Defend
 2. If SmartScreen appears, use **More info → Run anyway** when you trust the source.
 3. Latch installs per-user under `%LocalAppData%\Latch` and launches automatically.
 4. The studio window needs the **Microsoft Edge WebView2 Runtime**. Windows 11 usually includes it. On Windows 10, install the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Latch cannot start the UI.
-5. Installed builds check GitHub Releases and never ask for a token. While the repository is private, About Latch reports that updates are not public yet.
+5. Installed builds check GitHub Releases and never ask for a token.
 6. Uninstall removes the app, startup entry, and WebView2 cache (`%LocalAppData%\Latch\WebView2`). Layouts and rules stay in `%AppData%\Latch` so a reinstall can reuse them. Auto-update never deletes `config.json`. For a full reset after uninstall, delete `%AppData%\Latch` or run `Latch.exe --purge-user-data`.
 
 Games: set **Borderless Windowed**. Exclusive fullscreen cannot be snapped. If the game runs as Administrator, run Latch as Administrator too.
@@ -97,7 +97,7 @@ For **Debug** builds only, maintainers can exercise private or pre-release GitHu
 | “Install Latch with the Velopack setup exe…” | You’re running an unpackaged debug build; use the Setup exe |
 | SmartScreen / unrecognized app | Expected while unsigned — download from official Releases only |
 | Latch says it needs WebView2 | Install the [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then start Latch again. Windows 10 PCs without Edge updates are the usual case. |
-| About shows “Updates aren't public yet” | Expected while `MattrAus/latch` is private. Release packs never embed a token. Debug builds can set `LATCH_GITHUB_TOKEN` for private feed testing. Public in-app updates start with the first full public release. |
+| About shows “Updates aren't public yet” | Release packs never embed a token. If this appears, confirm the machine can reach GitHub Releases. Debug builds can set `LATCH_GITHUB_TOKEN` for private feed testing. |
 | Rate limit on check | Wait and retry. Confirm the machine can reach `api.github.com`. |
 | CI `vpk download` fails on first release | Expected — workflow uses `continue-on-error`; deltas appear from the second release |
 | Every Alt+Win shortcut “unavailable” in Shortcuts | Exit duplicate Latch instances in the tray, then rebind in **Shortcuts** (stored in `config.json` → `shortcuts`) |

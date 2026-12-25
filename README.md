@@ -38,7 +38,7 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
   - **`Win + Arrow` Zone Navigation** across zones with clean modifier handling
 - **Smart Unlatch Restore** — Dragging a latched window out without `Shift` (or pressing `Alt + Win + U`) automatically restores its original pre-Latch width and height.
 - **Zero-UAC Elevated Startup** — Optional scheduled logon task (`LatchStartup`) starts Latch elevated in the system tray at Windows sign-in without UAC prompts, so elevated games and tools snap seamlessly.
-- **Seamless Delta Updates** — Packaged with [Velopack](https://velopack.io/) (`Latch-win-Setup.exe`) for 1-click installs and tiny background delta updates from GitHub Releases. While the repository stays private, installed copies will not see those updates.
+- **Seamless Delta Updates** — Packaged with [Velopack](https://velopack.io/) (`Latch-win-Setup.exe`) for 1-click installs and tiny background delta updates from GitHub Releases.
 
 ### App & Game Launch Rules
 
@@ -52,7 +52,7 @@ Super-ultrawide (`32:9` / `21:9`) and multi-monitor displays are incredible for 
 2. Run `Latch-win-Setup.exe` — Latch installs per-user under `%LocalAppData%\Latch` (self-contained; no separate .NET runtime download required) and launches automatically.
 3. The studio UI needs the **Microsoft Edge WebView2 Runtime**. Windows 11 usually already has it. On Windows 10, install the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Latch asks for it.
 4. On first launch, choose startup, admin, and telemetry preferences, then click **Get Started**.
-5. Installed builds check GitHub Releases. While the repository is private, About Latch reports that updates are not public yet.
+5. Installed builds check GitHub Releases and never ask for a token.
 
 Installers are **not Authenticode-signed** yet. Windows SmartScreen may warn on first run — choose **More info → Run anyway** if you trust the GitHub Release. See [`docs/INSTALL.md`](docs/INSTALL.md) for packaging and update details.
 

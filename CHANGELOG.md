@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Preferences rows** — Labels and descriptions sit closer, descriptions are slightly smaller, and toggles plus gap controls are larger than the original compact size without matching the full text-block height. Anonymous stats copy no longer uses an em dash.
 - **First-run setup** — Welcome uses the same labels, descriptions, and middle-size toggles as Preferences. Start with Windows stays off until you turn it on. The snap hint is on the welcome card. Zone layouts flash after setup finishes, not while the welcome dialog is open.
 - **Logs** — Preferences is the only place that opens the logs folder. About Latch no longer has a second Logs button.
+- **Public updates** — README, install, privacy, and support notes no longer say the repository is private. Installed builds can check GitHub Releases without a token.
 
 ## [0.1.4] - 2026-12-23
 

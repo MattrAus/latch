@@ -2,10 +2,10 @@ blank_issues_enabled: true
 contact_links:
   - name: Support and troubleshooting
     url: https://github.com/MattrAus/latch/blob/main/.github/SUPPORT.md
-    about: Fixes for elevated games, shortcut conflicts, SmartScreen, private updates, and config backups
+    about: Fixes for elevated games, shortcut conflicts, SmartScreen, updates, and config backups
   - name: Installation and updates
     url: https://github.com/MattrAus/latch/blob/main/docs/INSTALL.md
-    about: Velopack setup, releases, and the current private update feed
+    about: Velopack setup, releases, and the public update feed
   - name: Report a security vulnerability
     url: https://github.com/MattrAus/latch/security/advisories/new
     about: Private report. Do not open a public issue for suspected vulnerabilities.
