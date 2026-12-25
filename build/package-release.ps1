@@ -1,9 +1,9 @@
 ﻿# Local Velopack packaging (no GitHub upload). Requires: .NET 10 SDK, pnpm, vpk 1.2.161
-# Default version matches Latch.App.csproj (0.x pre-release until 1.0).
+# Default version matches Latch.App.csproj.
 # Use -Configuration Debug for a private-repo update test build (reads LATCH_GITHUB_TOKEN
 # from %AppData%\Latch\.env.development — never baked into the package).
 param(
-    [string] $Version = "0.1.4",
+    [string] $Version = "1.0.0",
     [ValidateSet("Release", "Debug")]
     [string] $Configuration = "Release",
     [string] $TelemetryUrl = "https://latch-telemetry.mtr.gg/v1/event",

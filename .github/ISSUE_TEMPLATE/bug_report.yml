@@ -17,7 +17,7 @@ body:
     attributes:
       label: Latch version
       description: Shown in About Latch. Include the leading v when you know it.
-      placeholder: "v0.1.4"
+      placeholder: "v1.0.0"
     validations:
       required: true
 

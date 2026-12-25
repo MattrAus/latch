@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-25
+
 ### Added
 - **Security contact** — [`SECURITY.md`](SECURITY.md) points vulnerability reports at GitHub private advisories instead of public issues.
 - **Third-party notices** — [`NOTICE.md`](NOTICE.md) lists the runtime, installer, WebView2, and studio UI licenses shipped with Latch.
