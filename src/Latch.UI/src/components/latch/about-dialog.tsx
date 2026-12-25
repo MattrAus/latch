@@ -286,6 +286,7 @@ export function AboutDialog({
                 id="update-beta"
                 size="sm"
                 checked={updates.receiveBetaUpdates}
+                disabled={updates.downloadInProgress}
                 onCheckedChange={(checked) =>
                   onSaveUpdateSettings(updates.checkOnStartup, checked)
                 }

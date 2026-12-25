@@ -1003,6 +1003,7 @@ export function App() {
 
       <UpdateRestartDialog
         version={restartDialogVersion}
+        isDowngrade={state.updates.pendingIsDowngrade}
         onOpenChange={(open) => {
           if (!open) {
             setRestartDialogVersion(null)

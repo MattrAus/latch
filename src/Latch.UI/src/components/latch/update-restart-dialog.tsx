@@ -13,12 +13,14 @@ import {
 
 interface UpdateRestartDialogProps {
   version: string | null
+  isDowngrade?: boolean
   onOpenChange: (open: boolean) => void
   onConfirmRestart: () => void
 }
 
 export function UpdateRestartDialog({
   version,
+  isDowngrade = false,
   onOpenChange,
   onConfirmRestart,
 }: UpdateRestartDialogProps) {
@@ -48,7 +50,9 @@ export function UpdateRestartDialog({
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
                 <AlertDialogTitle className="text-base font-semibold">
-                  Restart to finish updating?
+                  {isDowngrade
+                    ? "Restart to return to stable?"
+                    : "Restart to finish updating?"}
                 </AlertDialogTitle>
               </div>
               {version ? (
@@ -63,11 +67,23 @@ export function UpdateRestartDialog({
           </div>
 
           <AlertDialogDescription className="text-xs leading-relaxed">
-            The update has been downloaded and installed in the background.
-            Restart Latch now to switch to the new version, or choose{" "}
-            <span className="font-medium text-foreground">Later</span> to keep
-            working — your layouts, launch rules, and snapped windows stay
-            untouched.
+            {isDowngrade ? (
+              <>
+                The stable release has been downloaded and staged in the
+                background. Restart Latch now to return to stable, or choose{" "}
+                <span className="font-medium text-foreground">Later</span> to
+                keep working. Your layouts, launch rules, and snapped windows
+                stay untouched.
+              </>
+            ) : (
+              <>
+                The update has been downloaded and installed in the background.
+                Restart Latch now to switch to the new version, or choose{" "}
+                <span className="font-medium text-foreground">Later</span> to
+                keep working. Your layouts, launch rules, and snapped windows
+                stay untouched.
+              </>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
 

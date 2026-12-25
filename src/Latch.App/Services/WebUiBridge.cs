@@ -1329,9 +1329,12 @@ public sealed class WebUiBridge
                     var checkOnStartup = root.TryGetProperty("checkOnStartup", out var cos) && cos.GetBoolean();
                     var receiveBetaUpdates = root.TryGetProperty("receiveBetaUpdates", out var rbu)
                                              && rbu.GetBoolean();
-                    _services.Updates.UpdateSettings(checkOnStartup, receiveBetaUpdates);
+                    var channelChanged = _services.Updates.UpdateSettings(checkOnStartup, receiveBetaUpdates);
                     PushState();
-                    _ = RunUpdateCheckAsync();
+                    if (channelChanged)
+                    {
+                        _ = RunUpdateCheckAsync();
+                    }
                     break;
                 }
 
