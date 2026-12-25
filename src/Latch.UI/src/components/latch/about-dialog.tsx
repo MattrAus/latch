@@ -7,6 +7,7 @@ import {
   LifeBuoyIcon,
   LightbulbIcon,
   LoaderCircleIcon,
+  MoreHorizontalIcon,
   RefreshCwIcon,
 } from "lucide-react"
 import {
@@ -26,6 +27,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import type {
@@ -128,25 +134,76 @@ export function AboutDialog({
               <div className="flex items-center gap-1.5 font-medium text-foreground">
                 <DownloadIcon className="size-3.5 text-primary" />
                 Updates
+                {updates.receiveBetaUpdates || isPreRelease ? (
+                  <span className="rounded-[4px] border border-primary/30 bg-primary/12 px-1.5 py-px text-[10px] font-medium text-primary">
+                    {updates.receiveBetaUpdates ? "Beta" : "Beta build"}
+                  </span>
+                ) : null}
               </div>
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={onCheckForUpdates}
-                disabled={
-                  updates.checkInProgress || updates.downloadInProgress
-                }
-              >
-                {updates.checkInProgress ? (
-                  <LoaderCircleIcon
-                    data-icon="inline-start"
-                    className="animate-spin"
-                  />
-                ) : (
-                  <RefreshCwIcon data-icon="inline-start" />
-                )}
-                Check
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={onCheckForUpdates}
+                  disabled={
+                    updates.checkInProgress || updates.downloadInProgress
+                  }
+                >
+                  {updates.checkInProgress ? (
+                    <LoaderCircleIcon
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <RefreshCwIcon data-icon="inline-start" />
+                  )}
+                  Check
+                </Button>
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        aria-label="Advanced update options"
+                        title="Advanced update options"
+                      />
+                    }
+                  >
+                    <MoreHorizontalIcon />
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    side="bottom"
+                    sideOffset={6}
+                    className="w-64 gap-2 p-3 text-xs"
+                  >
+                    <div className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Advanced
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <Label htmlFor="update-beta" className="text-[11px]">
+                          Receive beta updates
+                        </Label>
+                        <p className="text-[10px] leading-snug text-muted-foreground">
+                          Pre-release builds from the beta branch.
+                        </p>
+                      </div>
+                      <Switch
+                        id="update-beta"
+                        size="sm"
+                        checked={updates.receiveBetaUpdates}
+                        disabled={updates.downloadInProgress}
+                        onCheckedChange={(checked) =>
+                          onSaveUpdateSettings(updates.checkOnStartup, checked)
+                        }
+                      />
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
 
             {updateMode !== "none" ? (
@@ -269,26 +326,6 @@ export function AboutDialog({
                 checked={updates.checkOnStartup}
                 onCheckedChange={(checked) =>
                   onSaveUpdateSettings(checked, updates.receiveBetaUpdates)
-                }
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <div className="min-w-0 space-y-0.5 pr-2">
-                <Label htmlFor="update-beta" className="text-[11px]">
-                  Receive beta updates
-                </Label>
-                <p className="text-[10px] leading-snug text-muted-foreground">
-                  Pre-releases from the beta branch. Turn off while on a beta
-                  build to return to the latest stable release.
-                </p>
-              </div>
-              <Switch
-                id="update-beta"
-                size="sm"
-                checked={updates.receiveBetaUpdates}
-                disabled={updates.downloadInProgress}
-                onCheckedChange={(checked) =>
-                  onSaveUpdateSettings(updates.checkOnStartup, checked)
                 }
               />
             </div>
