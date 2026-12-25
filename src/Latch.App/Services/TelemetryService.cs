@@ -429,7 +429,7 @@ public sealed class TelemetryService : IDisposable
             return plus > 0 ? info[..plus] : info;
         }
 
-        return assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        return assembly.GetName().Version?.ToString(3) ?? "1.0.1";
     }
 
     private static string? ReadMetadata(string key) =>

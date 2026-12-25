@@ -41,4 +41,4 @@ body:
     attributes:
       label: Latch version
       description: Optional. Shown in About Latch.
-      placeholder: "v1.0.0"
+      placeholder: "v1.0.1"

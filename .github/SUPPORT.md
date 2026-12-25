@@ -2,7 +2,7 @@
 
 Thanks for using **Latch**. This page covers the fastest fixes, then how to report a bug or request a feature.
 
-Current release: [**v1.0.0**](https://github.com/MattrAus/latch/releases/tag/v1.0.0)
+Current release: [**v1.0.1**](https://github.com/MattrAus/latch/releases/tag/v1.0.1)
 
 ## Quick troubleshooting
 
@@ -31,7 +31,7 @@ Privacy detail: [`docs/PRIVACY.md`](../docs/PRIVACY.md)
 - **Idea:** open a [Feature Request](https://github.com/MattrAus/latch/issues/new?template=feature_request.yml), or use **About Latch → Feature request**.
 - Search [existing issues](https://github.com/MattrAus/latch/issues) before opening a new one.
 
-The bug form expects the same field names Latch sends: `version`, `windows`, `privilege`, and `monitors`. A pre-filled report looks like `v1.0.0`, `Windows NT 10.0.26100.0`, `Administrator`, and `1: 5120x1440 (Primary)`.
+The bug form expects the same field names Latch sends: `version`, `windows`, `privilege`, and `monitors`. A pre-filled report looks like `v1.0.1`, `Windows NT 10.0.26100.0`, `Administrator`, and `1: 5120x1440 (Primary)`.
 
 ## Support Latch
 

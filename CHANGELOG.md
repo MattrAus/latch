@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
 ### Changed
 - **First load**: A fresh install no longer adds a Discord launch rule. Latch does not move windows from a rule until setup is finished and the user has created or kept a rule.
 
