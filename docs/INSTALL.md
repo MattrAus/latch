@@ -80,9 +80,9 @@ Optional: enable **Check on startup** in the same panel (installed builds only).
 
 Stable builds only see full GitHub releases from `main` (tags like `vX.Y.Z`). Beta builds are pre-releases tagged on the `beta` branch (for example `vX.Y.Z-beta.1`).
 
-1. Open **About Latch**, go to **Updates**, and turn on **Receive beta updates**. Latch checks for the latest beta automatically.
+1. Open **About Latch**, click the overflow menu beside **Check** in **Updates**, and turn on **Receive beta updates**. Latch checks for the latest beta automatically.
 2. While **Receive beta updates** is on, Latch checks both beta pre-releases and newer stable releases.
-3. To return to stable: turn **Receive beta updates** off. Latch checks for the latest full release and offers **Return to stable** (Velopack downgrades the installed version if latest stable is older than your current beta).
+3. To return to stable: open the same menu, turn **Receive beta updates** off, and use **Return to stable** to install the latest full release (Velopack downgrades the installed version if latest stable is older than your current beta).
 
 CI also runs on pushes to the `beta` branch. After this change lands on `main`, create `beta` from `main` on the remote if it does not exist yet:
 
