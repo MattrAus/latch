@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-25
+
+### Changed
+- **About Latch updates**: Moved the **Receive beta updates** toggle into an advanced overflow menu beside **Check**, keeping the Updates panel compact on the stable channel while showing a subtle `Beta` badge when opted in or running a pre-release build.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added
