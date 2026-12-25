@@ -88,6 +88,11 @@ public sealed class RecipeEngine
 
     private void OnTrigger(IntPtr hwnd, AppRuleTrigger trigger, bool scheduleRetry)
     {
+        if (!_config.General.FirstRunCompleted)
+        {
+            return;
+        }
+
         var exe = ProcessPathResolver.TryGetExeName(hwnd);
         if (IsGloballyExcluded(exe))
         {
@@ -174,7 +179,7 @@ public sealed class RecipeEngine
         bool flash,
         bool scheduleRetry)
     {
-        if (!_config.PrivilegedActionsTrusted)
+        if (!_config.General.FirstRunCompleted || !_config.PrivilegedActionsTrusted)
         {
             return;
         }

@@ -109,17 +109,6 @@ public static class ConfigMigrator
             WinArrowSnap = true,
             ZoneGapPx = 0,
         },
-        AppRules =
-        [
-            new AppLayoutRuleDto
-            {
-                ExeName = "Discord.exe",
-                PresetName = "Two on the right",
-                TargetZoneIndex = 1,
-                Flash = true,
-                RestoreOnClose = true,
-                SnapMode = "soft",
-            },
-        ],
+        AppRules = [],
     };
 }
