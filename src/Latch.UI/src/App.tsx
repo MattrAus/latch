@@ -975,14 +975,15 @@ export function App() {
           sendCommand({ type: "applyPendingUpdate" })
         }
         onRequestRestart={requestUpdateRestart}
-        onSaveUpdateSettings={(checkOnStartup) => {
+        onSaveUpdateSettings={(checkOnStartup, receiveBetaUpdates) => {
           setState((prev) => ({
             ...prev,
-            updates: { ...prev.updates, checkOnStartup },
+            updates: { ...prev.updates, checkOnStartup, receiveBetaUpdates },
           }))
           sendCommand({
             type: "saveUpdateSettings",
             checkOnStartup,
+            receiveBetaUpdates,
           })
         }}
       />

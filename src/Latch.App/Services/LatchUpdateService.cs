@@ -32,6 +32,8 @@ public sealed class LatchUpdateService
 
     public bool CheckOnStartup => _config.LoadOrCreateDefault().Updates?.CheckOnStartup ?? false;
 
+    public bool ReceiveBetaUpdates => _config.LoadOrCreateDefault().Updates?.ReceiveBetaUpdates ?? false;
+
     public bool CheckInProgress
     {
         get
@@ -83,6 +85,17 @@ public sealed class LatchUpdateService
             lock (_gate)
             {
                 return _pendingUpdate?.TargetFullRelease.Version.ToString();
+            }
+        }
+    }
+
+    public bool PendingIsDowngrade
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pendingUpdate?.IsDowngrade == true;
             }
         }
     }
@@ -152,7 +165,11 @@ public sealed class LatchUpdateService
             LatchSupportLinks.RepoUrl,
             accessToken: token,
             prerelease: ShouldIncludePrereleaseUpdates());
-        return new UpdateManager(source);
+        var options = new UpdateOptions
+        {
+            AllowVersionDowngrade = ShouldAllowVersionDowngrade(),
+        };
+        return new UpdateManager(source, options);
     }
 
     /// <summary>
@@ -278,7 +295,9 @@ public sealed class LatchUpdateService
 
                 _stagedAsset = null;
                 _downloadProgress = null;
-                _lastCheckMessage = $"Update available: v{targetVersion}";
+                _lastCheckMessage = update.IsDowngrade
+                    ? $"Return to stable available: v{targetVersion}"
+                    : $"Update available: v{targetVersion}";
                 return _lastCheckMessage;
             }
         }
@@ -537,12 +556,34 @@ public sealed class LatchUpdateService
         }
     }
 
-    public void UpdateSettings(bool checkOnStartup)
+    public void UpdateSettings(bool checkOnStartup, bool receiveBetaUpdates)
     {
+        var prior = _config.LoadOrCreateDefault().Updates ?? new UpdatesSettingsDto();
+        var channelChanged = prior.ReceiveBetaUpdates != receiveBetaUpdates;
+
         _config.UpdateSettings(s =>
         {
             s.CheckOnStartup = checkOnStartup;
+            s.ReceiveBetaUpdates = receiveBetaUpdates;
         });
+
+        if (channelChanged)
+        {
+            ClearPendingUpdateState();
+        }
+    }
+
+    private void ClearPendingUpdateState()
+    {
+        lock (_gate)
+        {
+            _pendingUpdate = null;
+            _stagedAsset = null;
+            _downloadProgress = null;
+            _githubReleaseNotes = null;
+            _githubReleaseNotesVersion = null;
+            _lastCheckMessage = "Update channel changed. Check again for updates.";
+        }
     }
 
     private static HttpClient CreateGitHubHttpClient()
@@ -625,13 +666,16 @@ public sealed class LatchUpdateService
     }
 #endif
 
-    private static bool ShouldIncludePrereleaseUpdates()
+    private bool ShouldIncludePrereleaseUpdates()
     {
-        if (AppVersion.IsPrerelease(AppVersion.Current))
+        if (ReceiveBetaUpdates)
         {
             return true;
         }
 
-        return typeof(LatchUpdateService).Assembly.GetName().Version?.Major == 0;
+        return AppVersion.IsPrerelease(AppVersion.Current);
     }
+
+    private bool ShouldAllowVersionDowngrade() =>
+        !ReceiveBetaUpdates && AppVersion.IsPrerelease(AppVersion.Current);
 }

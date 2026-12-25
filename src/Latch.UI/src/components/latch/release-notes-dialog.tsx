@@ -10,6 +10,7 @@ import { ReleaseNotes } from "@/components/latch/release-notes"
 import {
   formatDownloadTransfer,
   formatUpdateBytes,
+  pendingInstallButtonLabel,
   resolveUpdateBannerState,
 } from "@/components/latch/update-banner"
 import { Button } from "@/components/ui/button"
@@ -167,13 +168,15 @@ export function ReleaseNotesDialog({
                 onClick={onApplyPendingUpdate}
                 disabled={updates.checkInProgress}
                 aria-label={
-                  targetVersion
-                    ? `Install Latch v${targetVersion}`
-                    : "Install update"
+                  updates.pendingIsDowngrade && targetVersion
+                    ? `Return to stable Latch v${targetVersion}`
+                    : targetVersion
+                      ? `Install Latch v${targetVersion}`
+                      : "Install update"
                 }
               >
                 <DownloadIcon data-icon="inline-start" />
-                Install
+                {pendingInstallButtonLabel(updates)}
               </Button>
             ) : null}
           </div>

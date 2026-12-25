@@ -120,10 +120,12 @@ export interface WorkspaceProfileDto {
 
 export interface UpdatesDto {
   checkOnStartup: boolean
+  receiveBetaUpdates: boolean
   checkInProgress: boolean
   downloadInProgress: boolean
   downloadProgress: number | null
   pendingVersion: string | null
+  pendingIsDowngrade: boolean
   readyToRestartVersion: string | null
   pendingSizeBytes: number | null
   releaseNotes: string | null
@@ -421,6 +423,7 @@ export type UiCommand =
   | {
       type: "saveUpdateSettings"
       checkOnStartup: boolean
+      receiveBetaUpdates: boolean
     }
   | {
       type: "saveRule"
@@ -726,10 +729,12 @@ export const FALLBACK_STATE: AppState = {
   configPath: "%AppData%\\Latch\\config.json",
   updates: {
     checkOnStartup: false,
+    receiveBetaUpdates: false,
     checkInProgress: false,
     downloadInProgress: false,
     downloadProgress: null,
     pendingVersion: null,
+    pendingIsDowngrade: false,
     readyToRestartVersion: null,
     pendingSizeBytes: null,
     releaseNotes: null,

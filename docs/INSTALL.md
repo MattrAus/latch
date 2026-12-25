@@ -76,6 +76,20 @@ Run `Releases\*-Setup.exe` to install. In-app updates only work from an installe
 
 Optional: enable **Check on startup** in the same panel (installed builds only).
 
+## Beta updates (opt-in)
+
+Stable builds only see full GitHub releases from `main` (tags like `vX.Y.Z`). Beta builds are pre-releases tagged on the `beta` branch (for example `vX.Y.Z-beta.1`).
+
+1. Open **About Latch → Updates** and turn on **Receive beta updates**, then **Check** to install the latest beta.
+2. Beta builds keep checking pre-releases until you move back to stable, even if the beta toggle is off (so you are not stranded on a pre-release).
+3. To return to stable: turn **Receive beta updates** off, **Check** again, then use **Return to stable** to install the latest full release (Velopack may downgrade the installed version).
+
+CI also runs on pushes to the `beta` branch. After the first beta-capable release lands on `main`, create `beta` from `main` on the remote if it does not exist yet:
+
+```bash
+git push origin origin/main:refs/heads/beta
+```
+
 ## Private update testing (Debug maintainers only)
 
 Release Velopack packs never embed a token and never prompt for one.
